@@ -108,7 +108,7 @@ async function mdPictures(pages, turn, redraw) {
     mdShowTables(r.gs, 'no table of speeds, feeds or tools was found in the picture. The whole table with its headings has to be in it, straight and sharp');
     if (r.bad) MD.note = 'No text was found on page ' + r.bad + '.';
   } catch (e) { MD.view = MD.pdf ? 'pick' : ''; MD.err = e.message === 'stopped' ? '' : MD.name + ': ' + e.message + '.'; }
-  MD.busy = false; MD.msg = ''; MD.redo = pages; redraw();
+  MD.busy = false; MD.msg = ''; MD.redo = pages; MD.turn = turn || 0; redraw();
 }
 const mdPdfPages = ns => ns.map(n => [n, async () => { const t = await mdPdfDoc(MD.pdf.buf); try { return await scFromPdf(await t.promise, n); } finally { t.destroy(); } }]);
 async function mdOpen(fs, redraw) {
@@ -152,7 +152,7 @@ function mdShowTables(gs, none) {
 const MD_LAY = 'bm.makerlayouts';
 const mdLays = () => { try { const a = JSON.parse(lsGet(MD_LAY) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.k === 'string' && Array.isArray(x.c)) : []; } catch (e) { return []; } };
 // The words of the headings, without figures, marks or case: a catalogue's next page has other sizes under the same words.
-const mdKey = g => g.cols.map(c => c.head.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()).join('|');
+const mdKey = g => g.cols.map(c => c.head.toLowerCase().replace(/[^\p{L}]+|ø/gu, ' ').replace(/ +/g, ' ').trim()).join('|');
 const mdHeads = g => g.cols.map(c => c.head).join('|');
 function mdLearn(g, m) {
   const k = mdKey(g); if (k.replace(/\|/g, '').length < 6) return;
@@ -232,7 +232,7 @@ function renderMakerData(el) {
     el.innerHTML = '<p class="desc">Read a tool maker\'s speeds, feeds and tools into BenchMate: a PDF data sheet, a scan or a photo of a catalogue page or an insert box, a Fusion tool library (.tools or .json, which many makers offer), a CSV file or a table you paste. The milling, turning, drilling and reaming advisors then show the maker\'s numbers beside their own. ' +
       'Everything stays on this device. The maker\'s terms apply to the files you use.</p>' +
       '<div class="mfilter"><button type="button" class="btn" id="mdfile">Open a file</button><input type="file" id="mdf" multiple accept=".pdf,.tools,.json,.csv,.tsv,.txt,image/*,application/pdf,application/json,text/csv,text/plain" hidden><span class="ms" id="mdmsg" role="status">' + sesc(MD.msg) + '</span>' + (MD.busy ? '<button type="button" class="btn sm" id="mdstop">Stop</button>' : '') + '</div>' +
-      (MD.err ? '<p class="warn">' + sesc(MD.err) + '</p>' : '') + (MD.note ? '<p class="ms">' + sesc(MD.note) + '</p>' : '') +
+      (MD.err ? '<p class="warn">' + sesc(MD.err) + '</p>' + (MD.redo && MD.redo.length === 1 && MD.view !== 'table' ? '<p><button type="button" class="btn sm" id="mdturn">Turn and read again</button></p>' : '') : '') + (MD.note ? '<p class="ms">' + sesc(MD.note) + '</p>' : '') +
       '<details class="cysec" data-kept="1" id="mdpaste"' + (MD.paste && !MD.view ? ' open' : '') + '><summary><span class="cysh">Paste a table instead</span></summary><div class="cysb"><textarea id="mdtxt" rows="6" spellcheck="false" placeholder="Copy the cells from a web page or a spreadsheet and paste them here, headings included" style="width:100%;font-family:var(--mono)">' + sesc(MD.paste) + '</textarea><p><button type="button" class="btn" id="mdread">Read the table</button></p></div></details>' +
       (MD.view === 'pick' || (MD.view === 'table' && MD.pdf && !MD.grids[MD.gi].scan) ? pickHtml() : '') + (MD.view === 'table' ? tableHtml() : MD.view === 'fusion' ? fusionHtml() : '') + savedHtml();
     wire();
@@ -295,6 +295,7 @@ function renderMakerData(el) {
     on('mdstop', () => { scStop(); });
     on('mdpgo', () => { const v = id => Math.round(snum(el.querySelector(id).value)), p = MD.pdf; let a = v('#mdp1'), b = v('#mdp2'); if (!(a >= 1 && a <= p.pages)) { toast('Pages 1 to ' + p.pages); return; } if (!(b >= a)) b = a; b = Math.min(b, p.pages, a + 19); p.from = a; p.to = b; mdPictures(mdPdfPages(Array.from({ length: b - a + 1 }, (_, i) => a + i)), undefined, redraw); });
     on('mdedit', () => { MD.grids[MD.gi].edit = true; redraw(); });
+    on('mdturn', () => mdPictures(MD.redo, (MD.turn + 1) % 4, redraw));
     on('scturn', () => { const s = MD.grids[MD.gi].scan, n = MD.grids[MD.gi].page; mdPictures([[n, s.src]], (s.turn + 1) % 4, redraw); });
     on('mdforget', () => { const g = MD.grids[MD.gi]; mdUnlearn(g); redraw(); });
     on('mdtxt', e => { MD.paste = e.target.value; }, 'oninput');
@@ -342,8 +343,8 @@ function mdTidy(r) {
 
 TOOLS.push({
   id: 'makerdata', level: 'advanced', group: 'Shop helpers', title: 'Tool maker data',
-  desc: 'Read a tool maker\'s PDF data sheet, Fusion tool library, CSV file or pasted table: check the columns, then keep the speeds and feeds for the advisors and add the tools to your tool library.',
+  desc: 'Read a tool maker\'s PDF data sheet, a scan or photo of a catalogue page, a Fusion tool library, a CSV file or a pasted table: check the columns, then keep the speeds and feeds for the advisors and add the tools to your tool library.',
   render: el => renderMakerData(el),
-  working: 'PDF text and its positions are read with pdf.js on this device. Lines with values in the same columns make a table; headings above it name the columns (English, German and common French, Italian and Spanish terms), and a diameter in a heading belongs to the speeds and feeds under it. "90 (40 - 140)" is read as 90 with the maker\'s range, "175 - 350" as a range, "0,07" as 0.07. Nothing is saved until you press Save. Fusion libraries: v_c is m/min for metric and ft/min for inch tools, f_z and f_n are per tooth and per rev in the tool\'s unit. Workpiece groups P, M, K, N, S and H follow ISO 513, worked out from the material\'s name.',
-  source: 'Autodesk Fusion help, Import and export tools and tool libraries (.tools is a zipped .json); field meanings checked by arithmetic on public libraries (v_c = pi D n). pdf.js by Mozilla (Apache License 2.0). The numbers you read in are the maker\'s.',
+  working: 'PDF text and its positions are read with pdf.js on this device. Lines with values in the same columns make a table; headings above it name the columns (English, German and common French, Italian and Spanish terms), and a diameter in a heading belongs to the speeds and feeds under it. "90 (40 - 140)" is read as 90 with the maker\'s range, "175 - 350" as a range, "0,07" as 0.07. Pages that are pictures: BenchMate sets the page straight, takes the ruled lines out and finds the pieces of text; Tesseract reads each piece at two sizes; a value is marked when the two readings differ, when a decimal point may be missing, when a figure lies outside its own range, or when rpm x diameter does not agree along a row. A wrong figure that still fits its neighbours cannot be found this way, so compare with the picture. The columns you set are kept on this device and used when the same headings come again. Nothing is saved until you press Save. Fusion libraries: v_c is m/min for metric and ft/min for inch tools, f_z and f_n are per tooth and per rev in the tool\'s unit. Workpiece groups P, M, K, N, S and H follow ISO 513, worked out from the material\'s name.',
+  source: 'Autodesk Fusion help, Import and export tools and tool libraries (.tools is a zipped .json); field meanings checked by arithmetic on public libraries (v_c = pi D n). pdf.js by Mozilla and Tesseract by the Tesseract project (both Apache License 2.0). The numbers you read in are the maker\'s.',
 });

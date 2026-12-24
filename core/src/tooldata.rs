@@ -203,6 +203,7 @@ pub fn guess(g: &Grid) -> (Vec<Col>, Option<bool>) {
     let numeric: Vec<bool> = (0..n).map(|i| { let (a, b) = cells(i).fold((0, 0), |(a, b), s| (a + usize::from(value(s).is_some()), b + 1)); b > 0 && a * 2 > b }).collect();
     // Medians, for headings that do not say enough.
     let med = |i: usize| -> f64 { let mut v: Vec<f64> = cells(i).filter_map(value).map(|v| if v.nom.is_finite() { v.nom } else if v.hi.is_finite() { v.hi } else { v.lo }).collect(); if v.is_empty() { return f64::NAN; } v.sort_by(f64::total_cmp); v[v.len() / 2] };
+    let mut assumed = vec![false; n];
     for i in 0..n {
         let h = head(i).to_string();
         // Row labels: a column of names such as Vc, Fz, RPM.
@@ -212,7 +213,7 @@ pub fn guess(g: &Grid) -> (Vec<Col>, Option<bool>) {
         // A diameter in the heading of a speed or feed column.
         if numeric[i] && !matches!(cols[i].role, Role::Part | Role::Shank | Role::Radius | Role::FluteLen | Role::Oal) {
             if let Some((a, b)) = dia_of(&h, false) {
-                if !measures && med(i) < a.max(b) * 0.5 { cols[i].role = Role::Fz; }
+                if !measures && med(i) < a.max(b) * 0.5 { cols[i].role = Role::Fz; assumed[i] = true; }
                 if matches!(cols[i].role, Role::Vc | Role::Fz | Role::Fn | Role::Rpm | Role::Vf) { cols[i].dlo = a; cols[i].dhi = b; }
             }
         }
@@ -226,9 +227,19 @@ pub fn guess(g: &Grid) -> (Vec<Col>, Option<bool>) {
         let mut j = i; let mut last = 0.0;
         while j < n && numeric[j] { match size(j) { Some((a, b)) if a.is_finite() && a > last && b >= a => { last = a; j += 1; } _ => break } }
         if j >= i + 3 && (quant || (i..j).all(|k| med(k) < size(k).unwrap().0 * 0.5)) {
-            for k in i..j { let (a, b) = size(k).unwrap(); cols[k] = Col { role: if quant { Role::Skip } else if cols[k].role == Role::Fn { Role::Fn } else { Role::Fz }, dlo: a, dhi: b }; }
+            for k in i..j { let (a, b) = size(k).unwrap(); assumed[k] = !quant && !matches!(cols[k].role, Role::Fn | Role::Fz) || assumed[k]; cols[k] = Col { role: if quant { Role::Skip } else if cols[k].role == Role::Fn { Role::Fn } else { Role::Fz }, dlo: a, dhi: b }; }
         }
         i = j.max(i + 1);
+    }
+    // A heading over a group stands over one of its columns: the others are what that one is. With none, the
+    // words of the whole table decide between per rev and per tooth.
+    let feed = |c: &Col| matches!(c.role, Role::Fn | Role::Fz);
+    let words = norm(&g.head.join(" ")); let has = |l: &[&str]| l.iter().any(|k| words.contains(k));
+    let rev = has(&["mm/rev", " ipr ", "in/rev", "per rev", " mm/u ", " drill", "bohrer", "reamer", "turning"]) && !has(&["mm/tooth", "/tooth", " ipt ", " fz ", "per tooth", "mm/z", "in/z"]);
+    for i in 0..n { if !assumed[i] { continue; }
+        let run = |v: &mut dyn Iterator<Item = usize>| v.take_while(|&k| feed(&cols[k]) && cols[k].dhi.is_finite()).find(|&k| !assumed[k]).map(|k| (k.abs_diff(i), cols[k].role));
+        let near = [run(&mut (0..i).rev()), run(&mut (i + 1..n))].into_iter().flatten().min_by_key(|x| x.0);
+        if let Some((_, r)) = near { cols[i].role = r; } else if rev { cols[i].role = Role::Fn; }
     }
     // Texts: the material is the text column whose cells name materials best.
     if !cols.iter().any(|c| c.role == Role::Material) {
@@ -345,7 +356,7 @@ pub fn from_text(text: &str) -> Option<Grid> {
     // A row of sizes under or beside a diameter heading is still a heading.
     let vals = |r: &Vec<String>| r.iter().filter(|c| value(c).is_some()).count();
     let mut h = rows.iter().position(|r| vals(r) >= 2 || (n == 2 && vals(r) >= 1)).unwrap_or(rows.len());
-    if h < rows.len() && sizes_row(&rows, h) { h += 1; }
+    if h < rows.len() && sizes_row(&rows, h, false) { h += 1; }
     let mut head = vec![String::new(); n];
     for r in &rows[..h] {
         let mut carry = String::new();
@@ -355,10 +366,13 @@ pub fn from_text(text: &str) -> Option<Grid> {
 }
 
 /// Is row `k` a row of sizes over the values below it (rising, and much larger than those values)?
-fn sizes_row(rows: &[Vec<String>], k: usize) -> bool {
+/// `named`: ISO or Material stands just above it, in the middle of a heading of two lines.
+fn sizes_row(rows: &[Vec<String>], k: usize, named: bool) -> bool {
     let v: Vec<(usize, f64)> = rows[k].iter().enumerate().filter_map(|(i, c)| dia_of(c, true).filter(|d| d.0.is_finite()).map(|d| (i, d.0))).collect();
-    if v.len() < 3 || !v.windows(2).all(|w| w[1].1 > w[0].1) { return false; }
-    let marked = rows[k].iter().any(|c| dia_of(c, false).is_some() || c.contains('/'));
+    // Two sizes are enough beside the words ISO or Material, which stand in a heading only.
+    let named = named || rows[k].iter().any(|c| matches!(role_of(c), Role::Iso | Role::Material));
+    if v.len() < (if named { 2 } else { 3 }) || !v.windows(2).all(|w| w[1].1 > w[0].1) { return false; }
+    let marked = named || rows[k].iter().any(|c| dia_of(c, false).is_some() || c.contains('/'));
     let mut small = 0; let mut n = 0;
     for r in rows.iter().skip(k + 1).take(8) { for &(i, d) in &v { if let Some(x) = r.get(i).and_then(|c| value(c)) { n += 1; let x = if x.nom.is_finite() { x.nom } else { x.hi }; if x < d * 0.5 { small += 1; } } } }
     // Alternate rows of rpm and feed: sizes between the two.
@@ -604,6 +618,11 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
     if cols.len() < 2 { return None; }
     // A line closer to the first row than lines of text can be is the upper half of a name beside it.
     let tight = |l: &Line| l.y - lines[first].y < 0.95 * lines[first].h.min(l.h);
+    // Unless the first line holds the sizes the columns stand for: then what is close above it is heading too.
+    let word = |c: &Cell| matches!(role_of(&c.s), Role::Iso | Role::Material);
+    let first_rows: Vec<Vec<String>> = body.iter().take(9).map(|&i| lines[i].cells.iter().fold(vec![String::new(); cols.len()], |mut r, c| { if let Some(k) = (0..cols.len()).find(|&k| cols[k].0 < c.x1 && c.x0 < cols[k].1) { if !r[k].is_empty() { r[k].push(' '); } r[k].push_str(&c.s); } r })).collect();
+    let sizes = body.len() > 2 && sizes_row(&first_rows, 0, (0..first).rev().take_while(|&i| tight(&lines[i])).any(|i| lines[i].cells.iter().any(word)));
+    let tight = |l: &Line| !sizes && tight(l);
     let last = *body.last()?; let end = lines[last].y - 0.95 * lines[last].h;
     let loose: Vec<&Line> = (0..first).rev().take_while(|&i| tight(&lines[i])).chain((first..lines.len()).take_while(|&i| lines[i].y > end).filter(|i| !body.contains(i))).map(|i| &lines[i]).collect();
     // Names that stand only between the rows have a column of their own.
@@ -621,6 +640,7 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
     let add = |s: &mut String, t: &str| { if !s.is_empty() { s.push(' '); } s.push_str(t); };
     let n = cols.len();
     let mut rows: Vec<Vec<String>> = body.iter().map(|&i| { let mut r = vec![String::new(); n]; for c in &lines[i].cells { if let Some(k) = col_of(c.x0, c.x1) { add(&mut r[k], &c.s); } } r }).collect();
+    let mut names: Vec<bool> = (0..n).map(|k| sizes && matches!(role_of(&rows[0][k]), Role::Iso | Role::Material)).collect();
     // Headings: up to eight lines above, stopping at running text, another table or a wide gap.
     let mut head: Vec<Vec<String>> = vec![];
     let width = cols[n - 1].1 - cols[0].0;
@@ -633,6 +653,8 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
         // Text from side to side with hardly a word that names a column: a paragraph above the table.
         let long = |c: &&Cell| c.x1 - c.x0; let all: f64 = l.cells.iter().filter(|c| c.x1 > cols[0].0 && c.x0 < cols[n - 1].1).map(|c| c.x1 - c.x0).sum();
         if all > 0.6 * width && l.cells.iter().filter(|c| role_of(&c.s) != Role::Skip || dia_of(&c.s, true).is_some()).map(|c| long(&c)).sum::<f64>() < 0.4 * all && l.cells.iter().map(|c| c.s.chars().filter(|x| x.is_alphabetic()).count()).sum::<usize>() > 45 { break; }
+        // One text over the names and the columns beside them, with the names' own heading below it: the title.
+        if l.cells.iter().any(|c| { let hit: Vec<usize> = (0..n).filter(|&k| cols[k].0 < c.x1 && c.x0 < cols[k].1).collect(); hit.len() >= 2 && hit.iter().any(|&k| names[k]) }) { break; }
         below = i;
         let mut r = vec![String::new(); n];
         let banded = l.cells.iter().filter(|c| dia_of(&c.s, false).is_some()).count();
@@ -652,12 +674,12 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
                 } else { for k in hit { add(&mut r[k], &c.s); } }
             }
         }
+        for k in 0..n { names[k] |= matches!(role_of(&r[k]), Role::Iso | Role::Material); }
         head.push(r);
     }
     head.reverse();
-    // The first value line may be the sizes the columns stand for.
     let mut ys: Vec<(f64, f64)> = body.iter().map(|&i| (lines[i].y, lines[i].h)).collect();
-    if rows.len() > 2 && sizes_row(&rows, 0) { head.push(rows.remove(0)); ys.remove(0); }
+    if sizes { head.push(rows.remove(0)); ys.remove(0); }
     let mut h = vec![String::new(); n];
     for r in head { for (k, s) in r.into_iter().enumerate() { if !s.is_empty() { add(&mut h[k], &s); } } }
     let mut g = Grid { page, head: h, rows, xs: cols, ys, speeds: None };
@@ -738,6 +760,22 @@ mod tests {
         assert_eq!(r.len(), 9, "{c:?} {g:?}");
         assert!(r[1].material == "Steel" && r[1].dlo == 4.0 && r[1].rpm.nom == 2390.0 && r[1].fnn.nom == 0.06, "{:?}", r[1]);
         assert!(r[4].material == "Brass" && !r[4].rpm.is_some() && r[4].fnn.nom == 0.09); assert!(r[7].material == "Iron" && r[7].rpm.nom == 3580.0);
+    }
+
+    /// A title over the table, ISO and Material in the row of the sizes, a heading over the group of feeds.
+    #[test] fn sizes_beside_the_headings_and_a_title_above() {
+        for (two, up) in [(false, 0.0), (true, 0.0), (false, 5.0), (true, 5.0)] {
+            let mut v = vec![]; put(&mut v, 60.0, 780.0, "EX500 solid carbide drills, page 12"); put(&mut v, 60.0, 760.0, "Cutting speed and feed, external coolant");
+            put(&mut v, 210.0, 740.0, "Vc"); put(&mut v, 320.0, 740.0, "Feed (mm/rev)");
+            let mut row = |y: f64, a: &[&str]| for (i, s) in a.iter().enumerate().take(if two { 5 } else { 6 }).filter(|x| !x.1.is_empty()) { put(&mut v, [60.0, 90.0, 200.0, 280.0, 340.0, 400.0][i], y, s); };
+            row(730.0 + up, &["ISO", "Material"]);
+            row(730.0, &["", "", "(m/min)", "\u{d8}3-6 mm", "\u{d8}6.1-10 mm", "\u{d8}10.1-16 mm"]);
+            row(710.0, &["P", "Alloy steel", "78 (58-98)", "0.10", "0.16", "0.22"]); row(690.0, &["M", "Stainless steel", "42 (30-54)", "0.06", "0.09", "0.13"]); row(670.0, &["K", "Grey cast iron", "88 (68-108)", "0.15", "0.22", "0.31"]);
+            let g = &from_items(&v)[0]; let (c, inch) = guess(g); let r = records(g, &c);
+            assert_eq!((g.rows.len(), r.len(), inch), (3, if two { 6 } else { 9 }, Some(false)), "{g:?} {c:?}");
+            assert_eq!(c.iter().map(|x| role_name(x.role)).take(5).collect::<Vec<_>>(), ["iso", "material", "vc", "fn", "fn"], "{g:?}");
+            assert!(r[1].material == "Alloy steel" && r[1].vc.nom == 78.0 && (r[1].dlo, r[1].dhi) == (6.1, 10.0) && r[1].fnn.nom == 0.16, "{:?}", r[1]);
+        }
     }
 
     fn put(v: &mut Vec<Item>, x: f64, y: f64, s: &str) { v.push(Item { page: 1, x, y, w: s.chars().count() as f64 * 4.0, h: 8.0, s: s.into() }); }

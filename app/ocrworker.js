@@ -55,8 +55,9 @@ function prepare(px, w, h) {
 function sample(n) {
   const ids = []; for (let i = 0; i < n; i++) if (W.sc_get(i, 5) >= 3) ids.push(i);
   if (ids.length < 3) return 0;
-  const pick = Array.from({ length: Math.min(10, ids.length) }, (_, k) => ids[Math.floor(k * ids.length / Math.min(10, ids.length))]);
-  return pick.map(i => { const [t, c] = look(i, 36); return /[A-Za-z0-9]{2}/.test(t) ? c : 0; }).reduce((a, b) => a + b, 0) / pick.length;
+  const pick = Array.from({ length: Math.min(12, ids.length) }, (_, k) => ids[Math.floor(k * ids.length / Math.min(12, ids.length))]);
+  // Words and figures of three characters or more: on a page the wrong way up mostly o, x, 8 and the like are read.
+  return pick.map(i => { const [t, c] = look(i, 36); return /[A-Za-z]{3}|\d.?\d{2}|\d{2}.?\d/.test(t) ? c : 0; }).reduce((a, b) => a + b, 0) / pick.length;
 }
 
 onmessage = async e => {
@@ -68,9 +69,9 @@ onmessage = async e => {
     let q = turn || 0, n = prepare(...turned(src, w, h, q));
     if (turn === undefined) {
       let best = n > 0 ? sample(n) : 0;
-      if (best < 60) {
+      if (best < 50) {
         let at = 0;
-        for (const k of [1, 3, 2]) { const m = prepare(...turned(src, w, h, k)), s = m > 0 ? sample(m) : 0; if (s > best + 5) { best = s; at = k; } if (best > 75) break; }
+        for (const k of [2, 1, 3]) { const m = prepare(...turned(src, w, h, k)), s = m > 0 ? sample(m) : 0; if (s > best + 5) { best = s; at = k; } }
         q = at; n = prepare(...turned(src, w, h, q));
       }
     }
@@ -83,7 +84,9 @@ onmessage = async e => {
       const side = W.sc_get(i, 6) > 0;
       if ((y1 - y0 > 4 * ch && !side) || (!W.sc_get(i, 5) && x1 - x0 > 3 * ch)) continue;
       const both = raw => { const a = look(i, 36, raw); W.sc_check(i, put(a[0]), a[1], 0); const b = look(i, 27, raw); return dec.decode(out(W.sc_check(i, put(b[0]), b[1], 1))).trim(); };
-      let text = both(false) || both(true), doubt = W.sc_doubt();
+      // Nothing, or a mere mark where the picture shows more than a dash: read again another way.
+      const some = t => (/[\p{L}\p{N}]/u.test(t) || y1 - y0 < 0.5 * ch ? t : '');
+      let text = some(both(false)) || some(both(true)), doubt = W.sc_doubt();
       // Something stands there that could not be read: say so rather than leave it out.
       const n1 = W.sc_get(i, 5); if (!text && (n1 >= 2 || (n1 === 1 && x1 - x0 > 0.4 * ch && y1 - y0 < 1.5 * ch))) { text = '?'; doubt = 1; }
       if (text && !/^[il|!{}[\]]$/.test(text)) {

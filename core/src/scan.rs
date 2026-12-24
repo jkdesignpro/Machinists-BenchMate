@@ -427,11 +427,16 @@ pub fn check(read: &str, sure: f64, dots: &[usize], chars: usize, wide: &[usize]
     let mut taken = false;
     if let Some(k) = t.rfind("-") { // "from 10.1 to 916.0": the second sign read as a figure
         let num = |s: &str| s.trim().parse::<f64>().ok();
-        let a = t[..k].rfind('\u{d8}').and_then(|j| num(&t[j + 2..k])); let z = &t[k + 1..];
+        let a = t[..k].rfind('\u{d8}').and_then(|j| num(&t[j + 2..k])).or_else(|| if dia { t[..k].split_whitespace().last().and_then(num) } else { None }); let z = &t[k + 1..];
         if let (Some(a), Some(z0), Some(z1)) = (a, num(z), z.trim().get(1..).and_then(num)) { if "9068".contains(z.trim().chars().next().unwrap_or(' ')) && z0 > 8.0 * a && z1 > a && z1 < 8.0 * a { t = format!("{}-\u{d8}{}", &t[..k], &z.trim()[1..]); taken = true; } }
     }
     // Marks the engine makes up in front of a figure.
     let lead = t.find(|c: char| c.is_alphanumeric() || "(.<>+-\u{b1}\u{f8}\u{d8}\u{3c6}\u{3d5}#$".contains(c)).unwrap_or(0); t = t[lead..].trim_end_matches(['\'', '"', '\u{b0}', '|', '_']).trim().to_string();
+    // "26.1-10 mm": a range that runs backwards until its first figure is taken for the sign.
+    if let Some((a, z)) = t.trim_end_matches("mm").trim().split_once('-') {
+        let num = |s: &str| s.trim().parse::<f64>().ok(); let sign = a.chars().next().is_some_and(|c| "2068O\u{d8}".contains(c));
+        if let (true, Some(a0), Some(z), Some(a1)) = (sign, num(a), num(z), a.get(1..).and_then(num)) { if a0 > z && a1 > 0.0 && a1 < z && t.trim().ends_with("mm") { t = format!("\u{d8}{}", &t[1..]); taken = true; } }
+    }
     while let Some(k) = t.rfind(' ') { if t[k + 1..].chars().all(|c| "-;:.,'|_".contains(c)) { t.truncate(k); t = t.trim_end().to_string(); } else { break; } }
     let points = |t: &str| t.matches('.').count() + t.matches(',').count();
     let full = |c: char| !c.is_whitespace() && !".,-'\"~:".contains(c);
@@ -657,7 +662,7 @@ mod tests {
     }
     #[test] fn unit_strokes() { for (a, b) in [("Feed (mmJrev)", "Feed (mm/rev)"), ("Speed (mimin)", "Speed (m/min)"), ("mm|min", "mm/min"), ("Aluminium", "Aluminium"), ("m/min", "m/min")] { assert_eq!(check(a, 90.0, &[], 0, &[]).0, b); } }
     #[test] fn diameter_signs() {
-        for (a, b) in [("Drill Dia. $3.0-\u{a2}6.0", "Drill Dia. \u{d8}3.0-\u{d8}6.0"), ("Drill Dia. $10.1-916.0", "Drill Dia. \u{d8}10.1-\u{d8}16.0"), ("Dia. &6.1-&10.0", "Dia. \u{d8}6.1-\u{d8}10.0"), ("$12.30", "$12.30"), ("A#4", "A#4")] { assert_eq!(check(a, 90.0, &[1, 1], 0, &[]).0, b); }
+        for (a, b) in [("Drill Dia. $3.0-\u{a2}6.0", "Drill Dia. \u{d8}3.0-\u{d8}6.0"), ("Drill Dia. $10.1-916.0", "Drill Dia. \u{d8}10.1-\u{d8}16.0"), ("Dia. &6.1-&10.0", "Dia. \u{d8}6.1-\u{d8}10.0"), ("26.1-10 mm", "\u{d8}6.1-10 mm"), ("23-6 mm", "\u{d8}3-6 mm"), ("\u{a9}27.1-12 mm", "\u{d8}7.1-12 mm"), ("Drill Dia. 10.1-916.0", "Drill Dia. 10.1-\u{d8}16.0"), ("210.1-16 mm", "\u{d8}10.1-16 mm"), ("6.1-10 mm", "6.1-10 mm"), ("20-6", "20-6"), ("$12.30", "$12.30"), ("A#4", "A#4")] { assert_eq!(check(a, 90.0, &[1, 1], 0, &[]).0, b); }
         assert_eq!(check("\u{2018}K} Gray cast iron |", 90.0, &[], 0, &[]).0, "K} Gray cast iron");
     }
     #[test] fn a_lost_point_is_put_back_or_marked() {

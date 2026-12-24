@@ -170,12 +170,14 @@ Save end mills, drills, taps, reamers and inserts (type, diameter, shank, flutes
 **ANSI inch fits** (ANSI B4.1 RC, LC, LT, LN and FN classes, 0 to 19.69 in) with hole and shaft limits and the fit; only one full table could be read, so the rows are marked "needs 2nd source" and every row is checked for internal consistency. **ISO fits** now include the j5-j7 and J6-J8 classes and sizes up to 3150 mm (checked against the ISO 286-1 formulas). **Preferred numbers** (ISO 3 Renard R5 to R80). **Control charts** (individuals and moving range, X-bar and R) with constants checked against NIST, York and our own integration. **Sampling plan OC curves** for any single sampling plan, with an own-words outline of ISO 2859-1 / ANSI Z1.4 (their tables are not included). See `docs/inspection.md`.
 
 ## Planned
-Speeds and feeds, turning/finish, drilling and tapping, threads (UN, metric, NPT), taper and trig, bolt circles, drill/tap/fit charts, materials table, Swiss-lathe helpers, second-opinion feeds from published manufacturer data. The staged plan is in `docs/feature-ideas.md`.
+Other languages, installers with a paid signing certificate, and an assistant. The plan is in `docs/feature-ideas.md`.
 
 ## Licence
 GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). See `LICENSE`. If you run a modified version for others over a network, you must offer them its source.
 
 ### Third-party code and data
 PDF files are read with [pdf.js](https://github.com/mozilla/pdf.js) by Mozilla (Apache License 2.0), shipped unchanged in `app/vendor/pdfjs` with its licence and loaded only when a PDF is opened.
+
+Scanned pages and photos are read with [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache License 2.0), in the browser build of [tesseract.js-core](https://github.com/naptha/tesseract.js-core), shipped unchanged in `app/vendor/tesseract` with its licences and the English model of the Tesseract project. Loaded only when a picture is read; the picture stays on the device.
 
 The letters of the text engraving page are the Hershey fonts, shipped unchanged as SVG font files in `data/fonts/hershey`. They are not under BenchMate's licence; their own use notice is in each file and in `data/fonts/hershey/README.md`. The acknowledgements that notice asks for: the Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards; the format of the font data in the distribution they come from was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821. The SVG font files were prepared by Windell H. Oskay.
