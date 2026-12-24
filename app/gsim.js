@@ -251,8 +251,9 @@ function renderGsim(el, keep) {
     const ax = GS.lathe ? [['X (diameter)', 0, 2], ['Z', 2, 1]] : [['X', 0, 1], ['Y', 1, 1], ['Z', 2, 1]];
     if (isFinite(s[0])) ax.forEach(([n, i, k]) => rows.push(['Extent ' + n + ', all moves', box(s[i] * k, s[3 + i] * k), U]));
     if (isFinite(s[6])) ax.forEach(([n, i, k]) => rows.push(['Extent ' + n + ', feed moves', box(s[6 + i] * k, s[9 + i] * k), U]));
-    $q('#gsstats').innerHTML = '<div class="res" style="margin-top:12px">' + stable('Program statistics (' + (inch ? 'inch' : 'mm') + ')', rows) + '</div>' +
+    $q('#gsstats').innerHTML = '<div class="res" style="margin-top:12px">' + stable('Program statistics (' + (inch ? 'inch' : 'mm') + ')', rows) + (s[17] > 0 ? '<p class="noprint"><button class="btn sm" id="gsquote">Cycle time to a quote</button></p>' : '') + '</div>' +
       '<p class="ms" style="max-width:760px">Time = path length / F per block (feed per revolution: / (F x rpm), with G96 the rpm follows the diameter up to the G50 clamp). Helical arcs are timed along the arc in the plane. Acceleration and deceleration, block processing, tool changes, spindle start, M-code waits and the G28 travel to the reference point are ignored, so the real time is longer.</p>';
+    const qb = $q('#gsquote'); if (qb) qb.onclick = () => sendTo('jobquote', { cycle: s[17] / 60, name: 'Program cycle' });
   }
 
   const msgRows = list => list.map(m => '<tr class="gm' + m.level + '" data-l="' + m.line + '"><td class="gml">' + (m.line ? 'Line ' + m.line : 'Program') + '</td><td class="gmk">' + GS_LEV[m.level] + '</td><td>' + sesc(m.text) + '</td></tr>').join('');

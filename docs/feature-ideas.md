@@ -36,7 +36,7 @@ The owner asked for all 18 ideas from the review "what is missing, new ideas and
 | 1 | Thread identifier (`threadid`) | 0 (0.2.0) | built |
 | 2 | Limits and middle of a tolerance (`tolmid`) | 0 (0.2.0) | built |
 | 3 | Wear offset adjustment (`offsetadj`) | 0 (0.2.0) | built |
-| 4 | Worked example panel: a published example beside BenchMate's answer | 0 (0.2.0) | built; five tools have an example, more to add |
+| 4 | Worked example panel: a published example beside BenchMate's answer | 0 (0.2.0) | built; 39 tools have worked examples or table checks (0.9.0), all run together on the Verification page (`verify`) |
 | 5 | Print a page and copy a link with the numbers | 0 (0.2.0) | built |
 | 6 | G-code tidy tools (renumber, strip, convert) | 2 (0.4.0) | built, in the G-code editor and simulator (`gsim`) |
 | 7 | Text engraving with the Hershey fonts (`engrave`) | 2 (0.4.0) | built |
@@ -48,15 +48,15 @@ The owner asked for all 18 ideas from the review "what is missing, new ideas and
 | 13 | Gauge R&R (`grr`) | 3 (0.5.0) | built (average and range method) |
 | 14 | Thread gauge limits (`threadgauge`) | 3 (0.5.0) | built for Unified threads; ISO metric gauges (ISO 1502) not included, no public table found |
 | 15 | Rotary axis helper (`rotpoint`, `rotfeed`) | 2 (0.4.0) | built |
-| 16 | Job time and quote | 5 (0.9.0) | to do |
-| 17 | Vendor data import and cut log | 5 (0.9.0) | to do |
+| 16 | Job time and quote | 5 (0.9.0) | built (`jobquote`; cycle time from the G-code simulator) |
+| 17 | Vendor data import and cut log | 5 (0.9.0) | cut log built (`cutlog`, CSV export and import); vendor data import still to do |
 | 18 | Wire EDM (`wireedm` page: `edmoffset`, `edmtaper`, `edmtime`) | 3 (0.5.0) | built (kerf, offsets, corner radius, taper, cut time from the rate; no rate tables) |
 
 Built in 0.3.0 so far (branch `claude/advisor`): the cutting-force tools and the milling, turning, drilling and reaming advisors with locks and limit cards. The boring bar and slitting saw pages now take their material data from the advisor. The stability chart with a draggable speed marker is in the milling advisor. The tapping advisor gives a speed and the feed that goes with it. Plunge roughing is its own page with three publishers' rules side by side. The milling and turning advisors open the tool life page with their speed (Taylor exponents stay the user's own figures: no open table was found). The deflection checks take an optional holder and spindle stiffness (typed, or from a push test). The turning advisor holds its suggestions inside the insert's chip breaker range when you give it one.
 
 Missing Ultra rows (docs/parity-audit.md) keep the stage the spec gives them: cutting-data advisors for turning, milling and drilling, reaming and tapping speeds in stage 1; gun drill, RPM cylindricity, SAE J499a and milling surface finish with RMS in stage 3; the vibration check in stage 5.
 
-**Vibration check, any sensor:** the check takes a typed frequency and amplitude, a CSV from any accelerometer or data logger (time and one to three axes), or a sound recording, and uses the device's own motion sensor only where one exists. It compares like with like (same machine, same place, same speed) and never depends on one make of sensor. Everything stays on the device.
+**Vibration check, any sensor:** the check takes a typed frequency and amplitude, a CSV from any accelerometer or data logger (time and one to three axes), or a sound recording, and uses the device's own motion sensor only where one exists. It compares like with like (same machine, same place, same speed) and never depends on one make of sensor. Everything stays on the device. Built in 0.9.0 as `vibcheck` (sensor, CSV or typed; a sound recording is the chatter finder's job).
 
 Not planned for now: a phone or tablet app, and links to another app or device (confirmed by the owner, 2026-11-11: "yes no links").
 
@@ -70,7 +70,7 @@ State of the tier list above, with the stage for what is still to build.
 | 3 Arc and helix feed correction | built | | |
 | 4 Cost per part and tool life | built | | |
 | 5 Bar stock planner | built | | |
-| 6 Shop knowledge base | to do | Log what worked for a tool, material and machine, searchable; with the cut log (idea 17) | 5 (0.9.0) |
+| 6 Shop knowledge base | built (0.9.0) | The cut log: what worked for a tool, material and machine, searchable; "Log this cut" from the milling and turning advisors | |
 | 7 Material equivalents | built | | |
 | 8 Setup sheet generator | built | | |
 | 9 Turning chip-breaking window | built | Filling the range from an imported catalogue (with the catalogue import) | 5 (0.9.0) |

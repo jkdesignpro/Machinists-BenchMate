@@ -64,7 +64,7 @@ const WORKSPACES = [
   { id: 'milling', name: 'Milling', icon: 'milling', blurb: 'Speeds and feeds, engagement, deflection and chatter for mills.', sections: [
     ['Speeds and feeds', ['advmill', 'advplunge', 'rpm', 'feeds', 'slitsaw', 'mrr', 'kcforce', 'cutopt', 'toollife'], 'gauge'],
     ['Engagement', ['millstrat', 'chipthinning', 'cornerfeeds', 'helix', 'ballnose'], 'path'],
-    ['Tool behaviour', ['deflection', 'runout', 'chatter'], 'wave'],
+    ['Tool behaviour', ['deflection', 'runout', 'chatter', 'vibcheck'], 'wave'],
     ['Tool holding', ['holdertorque', 'machinetapers'], 'nut'],
     ['Other milling', ['surfacefin', 'chamfermill', 'indexing'], 'saw'],
   ] },
@@ -84,7 +84,7 @@ const WORKSPACES = [
   { id: 'inspect', name: 'Measure and inspect', icon: 'inspection', blurb: 'GD&T, fits, surface finish, gauge blocks and quality checks.', sections: [
     ['GD&T', ['gdtguide', 'gdtfcf', 'gdtpos', 'gdtprofu', 'gdtdof', 'gdtstack'], 'frame'],
     ['Fits and finish', ['fitlookup', 'tolmid', 'offsetadj', 'shrinkfit', 'surfacefin', 'prefnum'], 'fit'],
-    ['Measuring', ['sinebar', 'scales', 'wires', 'tapergauge', 'dovetail', 'hardness', 'tempcomp', 'backlash'], 'caliper'],
+    ['Measuring', ['sinebar', 'scales', 'wires', 'tapergauge', 'dovetail', 'hardness', 'tempcomp', 'backlash', 'vibcheck'], 'caliper'],
     ['Quality', ['capability', 'normdist', 'distrib', 'ctrlchart', 'grr', 'sampling'], 'chart'],
   ] },
   { id: 'maths', name: 'Shop maths', icon: 'triangle', blurb: 'Calculator, conversions, geometry, stock and engineering sums.', sections: [
@@ -104,7 +104,8 @@ const WORKSPACES = [
     ['Materials', ['materials', 'hardness', 'heattreat', 'tempercolours', 'galvanic', 'plastics', 'metalid'], 'material'],
     ['Fasteners', ['boltgrade', 'bolttorque', 'threadstrip', 'shcs', 'hexhw', 'clearance', 'spanner', 'tslots'], 'nut'],
     ['Machine elements', ['machinetapers', 'keys', 'oring', 'bearinglife', 'spring', 'beltdrive', 'chaindrive', 'tackle', 'taperpin'], 'bearing'],
-    ['Shop', ['coolant', 'economics', 'depreciation', 'abbrev'], 'drop'],
+    ['Shop', ['jobquote', 'cutlog', 'coolant', 'economics', 'depreciation', 'abbrev'], 'drop'],
+    ['Checks', ['verify'], 'check'],
     ['Guides', ['cncguide', 'millsetup', 'toolpaths', 'workholding', 'latheguide', 'shoptools', 'matguide', 'measguide', 'cutguide', 'bearguide', 'abrasguide', 'drawguide', 'procguide', 'elemguide', 'driveguide', 'fastguide', 'threadguide', 'toolwear', 'toolguide', 'glossary'], 'book'],
   ] },
 ];
@@ -113,11 +114,11 @@ const MY_SHOP = ['machines', 'toollib'];
 
 // The pages of Simple mode, in rail order.
 const SIMPLE_PAGES = ['calc', 'rpm', 'feeds', 'drills', 'threaddata', 'wires', 'holepattern', 'triangle', 'convert',
-  'weight', 'hardness', 'fitlookup', 'surfacefin', 'gdtpos', 'sinebar', 'turntime'];
+  'weight', 'hardness', 'fitlookup', 'surfacefin', 'gdtpos', 'sinebar', 'turntime', 'verify'];
 
 // Icon for a page when the section icon is not specific enough.
 const PAGE_ICON = {
-  calc: 'calc', rpm: 'gauge', threaddata: 'thread', wires: 'thread', triangle: 'triangle', weight: 'material', hardness: 'bars',
+  calc: 'calc', verify: 'check', vibcheck: 'wave', jobquote: 'clock', cutlog: 'sheet', rpm: 'gauge', threaddata: 'thread', wires: 'thread', triangle: 'triangle', weight: 'material', hardness: 'bars',
   sinebar: 'angle', machines: 'machine', toollib: 'toollib', gsim: 'play', sketch: 'dxf', chatter: 'wave', boringbar: 'beam', deflection: 'beam',
   taper: 'angle', knurl: 'surface', formulas: 'book', gmcodes: 'code', materials: 'material', bolttorque: 'nut', oring: 'bearing',
   setupsheet: 'sheet', scales: 'caliper', gdtfcf: 'frame', gdtguide: 'book', capability: 'chart', ctrlchart: 'chart', sampling: 'chart', grr: 'chart',

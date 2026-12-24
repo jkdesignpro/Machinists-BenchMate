@@ -2,7 +2,7 @@
 // Offline use of the web version: every file of the app is stored on the first visit; after that
 // pages are served from the network when it answers and from the store when it does not.
 'use strict';
-const STORE = 'benchmate-01cbe0bcdf5f';
+const STORE = 'benchmate-c4be246a977e';
 const FILES = [
 "./",
 "about.js",
@@ -94,6 +94,7 @@ const FILES = [
 "tooling.js",
 "toollib.js",
 "tools.js",
+"verify.js",
 "workspaces.js"
 ];
 self.addEventListener('install', e => {

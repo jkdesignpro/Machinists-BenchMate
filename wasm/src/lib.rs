@@ -577,6 +577,45 @@ static mut CHAT_FRAMES: f64 = 0.0;
     let p = c::spectrum_peaks(avg, df, fmin, fmax, k.max(0.0) as usize);
     let n = p.len();
     set_out(p.into_iter().flat_map(|(f, a)| [f, a, c::harmonic_order(f, rpm / 60.0, tol)]).collect()); n as f64 }
+// Vibration check (core/src/vibration.rs). Samples of one axis go in their own buffer,
+// sized by vib_alloc; vib_analyse keeps the averaged spectrum for vib_bin and vib_peaks.
+static mut VIB_BUF: Vec<f64> = Vec::new();
+static mut VIB_MAG: Vec<f64> = Vec::new();
+static mut VIB_RES: [f64; 5] = [f64::NAN; 5];
+/// Room for n samples (up to 2^21); returns the buffer address.
+#[no_mangle] pub extern "C" fn vib_alloc(n: f64) -> *mut f64 { let n = (n.max(0.0) as usize).min(1 << 21); unsafe { let b = &mut *core::ptr::addr_of_mut!(VIB_BUF); *b = vec![0.0; n]; b.as_mut_ptr() } }
+/// Averaged Hann spectrum of the first n samples (sample rate fs, Hz; unit 0 m/s2, 1 g),
+/// segments up to max_seg samples. Returns the number of bins (0 if too few samples).
+/// vib_result: 0 acceleration RMS in fmin..fmax (m/s2), 1 velocity RMS there (mm/s),
+/// 2 RMS of all samples about their mean (m/s2), 3 bin width (Hz), 4 segments averaged.
+#[no_mangle] pub extern "C" fn vib_analyse(n: f64, fs: f64, unit: f64, max_seg: f64, fmin: f64, fmax: f64) -> f64 {
+    let buf = unsafe { &*core::ptr::addr_of!(VIB_BUF) };
+    let n = (n.max(0.0) as usize).min(buf.len());
+    let k = if unit as i32 == 1 { c::G0 } else { 1.0 };
+    let x: Vec<f64> = buf[..n].iter().map(|v| v * k).collect();
+    let seg = c::welch_segment(n, (max_seg.max(8.0)) as usize);
+    let m = if fs > 0.0 { c::welch_amplitude(&x, seg) } else { vec![] };
+    let df = if seg > 0 { fs / seg as f64 } else { f64::NAN };
+    let (a, v) = c::band_rms(&m, df, fmin, fmax);
+    unsafe { *core::ptr::addr_of_mut!(VIB_RES) = [a, v, c::rms_about_mean(&x), df, if seg > 0 { (n / seg) as f64 } else { 0.0 }]; let bins = m.len(); *core::ptr::addr_of_mut!(VIB_MAG) = m; bins as f64 }
+}
+#[no_mangle] pub extern "C" fn vib_result(which: f64) -> f64 { unsafe { (*core::ptr::addr_of!(VIB_RES)).get(which as usize).copied().unwrap_or(f64::NAN) } }
+#[no_mangle] pub extern "C" fn vib_bin(i: f64) -> f64 { unsafe { (&*core::ptr::addr_of!(VIB_MAG)).get(i as usize).copied().unwrap_or(f64::NAN) } }
+/// Up to k peaks of the last spectrum into list_out as (frequency Hz, acceleration peak m/s2,
+/// velocity peak mm/s, spindle harmonic order or 0 with the spindle at rpm / 60 and tolerance tol Hz).
+#[no_mangle] pub extern "C" fn vib_peaks(fmin: f64, fmax: f64, rpm: f64, tol: f64, k: f64) -> f64 {
+    let m = unsafe { &*core::ptr::addr_of!(VIB_MAG) }; let df = vib_result(3.0);
+    let p = c::spectrum_peaks(m, df, fmin, fmax, k.max(0.0) as usize); let n = p.len();
+    set_out(p.into_iter().flat_map(|(f, a)| [f, a, c::sine_vib(a, 0.0, f, 4.0), c::harmonic_order(f, rpm / 60.0, tol)]).collect()); n as f64 }
+f1!(sine_vib, c::sine_vib, value, from, f, to);
+f1!(level_change_db, c::level_change_db, now, base);
+#[no_mangle] pub extern "C" fn vib_g0() -> f64 { c::G0 }
+// Job time and quote (core/src/quote.rs)
+f1!(parts_to_make, c::parts_to_make, good, scrap_pct);
+f1!(batch_minutes, c::batch_minutes, setup_min, cycle_min, qty);
+f1!(batch_cost, c::batch_cost, setup_min, cycle_min, qty, rate_h);
+f1!(price_from_cost, c::price_from_cost, cost, pct, kind);
+f1!(pct_from_price, c::pct_from_price, cost, price, kind);
 f1!(tooth_pass_hz, c::tooth_pass_hz, rpm, z);
 f1!(stable_rpm, c::stable_rpm, fc, z, lobe);
 // Stability chart (core/src/lobes.rs)

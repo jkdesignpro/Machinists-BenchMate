@@ -4,6 +4,25 @@ All notable changes to Machinists BenchMate. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+Proof, phones and shop records.
+
+### Added
+- **Worked examples on the everyday tools**: spindle speed (five examples), milling feed (five), lathe feed, cut time for a pass, surface finish from nose radius, thread wires, bolt circle (hole positions) and true position now show published worked examples from Mitsubishi Materials, Keyence, Little Machine Shop, Engineers Edge, J. Nilsson's tutorials and CNCCookbook beside BenchMate's answer, with the publisher's rounding noted (some work with pi = 3.14). A worked example can now check a cell of a tool's table (such as a hole's X and Y).
+- **Checked against published values** on the tools that draw their own page: thread data (M10 x 1.5 6g and 6H, 1/4-20 2A and 2B), ISO fits (eleven classes from 40 to 1300 mm), hardness (HRC 30 to 60 against Mitutoyo's chart), bar weight (Carpenter and PMPA), the sine bar (a 13-row table) and the vibration check.
+- **Verification page** (Reference > Checks, and in Simple mode): every worked example and table check, run live on this device, with pass or fail, the publisher and the number of publishers. 197 of 199 values agree. The two that do not are shown side by side with the reason: the 1/4-20 2B maximum pitch diameter (0.2223 against a printed 0.2224, the known open question) and Brinell at HRC 50 (ISO 18265 and ASTM E140 tables differ).
+- **Vibration check** (Milling > Tool behaviour, Measure > Measuring): a typed reading at one frequency converted between acceleration, velocity and displacement (peak, RMS, peak to peak, metric and inch); or a CSV from any accelerometer or data logger (time and up to three axes) or this device's own motion sensor, giving velocity and acceleration RMS in a band, the spectrum, the largest peaks and which are spindle harmonics or tooth passing. Save a reading as a baseline and compare later readings with it (dB and ratio), with a warning when the speed, band or source differ. No severity chart is used (ISO 20816 is not public). Everything stays on the device.
+- **Job time and quote** (Reference > Shop): operations with setup and cycle time and an hourly rate, scrap allowance, material, outside work, tooling and packing; a price from a markup or a margin, and the price per part at quantities from 1 to 1000. The G-code simulator sends its estimated cycle time to it.
+- **Cut log: what worked** (Reference > Shop): log speeds, feeds, depths, coolant, tool life and notes by material, tool and machine; search, filter by result, edit, export and import CSV. The milling and turning advisors have *Log this cut*.
+- **Arrange the tools inside a workspace**: an *Arrange* button on each workspace page (and in the side panel's Arrange mode) moves tools up or down in their section; *Back to the standard order* undoes it.
+
+### Changed
+- **Phones and narrow windows**: a strip above the bottom bar shows the main result while it is scrolled out of sight (tap it to jump back); tool descriptions are cut to two lines (tap to read all); larger buttons on touch screens; the search box no longer shows the Ctrl+K hint.
+- **Web version**: published on every merge to main (a release tag was refused by the github-pages environment in 0.8.1), so the web version and the release stay in step.
+- Hardness: the lookup of the two table rows either side of a value is shared by the hardness page and the Verification page.
+
+### Fixed
+
 ## [0.8.1] - 2026-11-17
 Getting ready for public feedback.
 

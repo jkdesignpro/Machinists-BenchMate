@@ -103,6 +103,13 @@ const TOOLS = [
   snip: (v, W, s, rows) => { const r = rows.find(x => x.label === 'Spindle speed'), n = r ? r.value : v.rpm; return n > 0 ? { kind: 'words', rpm: n, v: v.speed > 0 ? v.speed : undefined } : null; },
   working: 'Inch: n = 12 x SFM / (pi x D). Metric: n = 1000 x Vc / (pi x D).',
   source: "Machinery's Handbook (speeds and feeds); ISO cutting-speed symbols",
+  proof: [
+    { name: 'A 50 mm bar turned at 700 rpm', sys: 'mm', vals: { dia: 50, rpm: 700 }, expect: [['Cutting speed at that RPM', 'm/min', 110, 0.1]], source: 'Mitsubishi Materials, turning formulas (mmc-carbide.com/en_jp/technical_information/formula/tec_turning_formula)', note: 'The publisher works with pi = 3.14 and rounds the answer, so BenchMate (exact pi) differs in the last figure.' },
+    { name: 'A 60 mm bar turned at 500 rpm', sys: 'mm', vals: { dia: 60, rpm: 500 }, expect: [['Cutting speed at that RPM', 'm/min', 94, 0.3]], source: 'Keyence, turning formulas (keyence.com/ss/products/measure-sys/machining/formula/cutting.jsp)', note: 'Published as about 94 m/min.' },
+    { name: 'A 125 mm face mill at 350 rpm', sys: 'mm', vals: { dia: 125, rpm: 350 }, expect: [['Cutting speed at that RPM', 'm/min', 137.4, 0.1]], source: 'Mitsubishi Materials, milling formulas (mmc-carbide.com/us/technical_information/formula/tec_milling_formula)', note: 'The publisher works with pi = 3.14 and rounds the answer, so BenchMate (exact pi) differs in the last figure.' },
+    { name: 'A 100 mm cutter at 400 rpm', sys: 'mm', vals: { dia: 100, rpm: 400 }, expect: [['Cutting speed at that RPM', 'm/min', 125.6, 0.1]], source: 'Keyence, milling formulas (keyence.com/ss/products/measure-sys/machining/formula/milling.jsp)', note: 'The publisher works with pi = 3.14 and rounds the answer, so BenchMate (exact pi) differs in the last figure.' },
+    { name: 'A 5 in cutter at 350 rpm', sys: 'inch', vals: { dia: 5, rpm: 350 }, expect: [['Surface speed at that RPM', 'SFM', 457.9, 0.3]], source: 'Mitsubishi Materials, milling formulas (mmc-carbide.com/us/technical_information/formula/tec_milling_formula)', note: 'The publisher works with pi = 3.14 and rounds the answer, so BenchMate (exact pi) differs in the last figure.' },
+  ],
 },
 {
   id: 'feed', level: 'simple', group: 'Speeds and feeds', title: 'Milling feed rate',
@@ -125,6 +132,13 @@ const TOOLS = [
   snip: (v, W, s, rows) => { const r = rows.find(x => x.label === 'Table feed'), f = r ? r.value : v.vf; return f > 0 ? { kind: 'words', lathe: false, rpm: v.rpm, feed: f } : null; },
   working: 'Vf = n x fz x z.',
   source: "Machinery's Handbook; Sandvik Coromant formulas and definitions",
+  proof: [
+    { name: '10 teeth at 500 rpm and 20 in/min', sys: 'inch', vals: { rpm: 500, z: 10, vf: 20 }, expect: [['Feed per tooth', 'in', 0.004, 1e-9]], source: 'Mitsubishi Materials, milling formulas (mmc-carbide.com/us/technical_information/formula/tec_milling_formula)' },
+    { name: '0.004 in per tooth, 10 teeth, 500 rpm', sys: 'inch', vals: { rpm: 500, z: 10, fz: 0.004 }, expect: [['Table feed', 'in/min', 20, 1e-9]], source: 'Mitsubishi Materials, milling formulas (mmc-carbide.com/us/technical_information/formula/tec_milling_formula)' },
+    { name: '10 teeth at 500 rpm and 500 mm/min', sys: 'mm', vals: { rpm: 500, z: 10, vf: 500 }, expect: [['Feed per tooth', 'mm', 0.1, 1e-9]], source: 'Mitsubishi Materials, milling formulas (mmc-carbide.com/us/technical_information/formula/tec_milling_formula)' },
+    { name: '10 teeth at 600 rpm and 450 mm/min', sys: 'mm', vals: { rpm: 600, z: 10, vf: 450 }, expect: [['Feed per tooth', 'mm', 0.075, 1e-9]], source: 'Keyence, milling formulas (keyence.com/ss/products/measure-sys/machining/formula/milling.jsp)' },
+    { name: '0.2 mm per tooth, 8 teeth, 600 rpm', sys: 'mm', vals: { rpm: 600, z: 8, fz: 0.2 }, expect: [['Table feed', 'mm/min', 960, 1e-9]], source: 'Keyence, milling formulas (keyence.com/ss/products/measure-sys/machining/formula/milling.jsp)' },
+  ],
 },
 {
   id: 'mrr', level: 'advanced', group: 'Speeds and feeds', title: 'Material removal rate and power',
@@ -628,6 +642,10 @@ const TOOLS = [
   },
   working: 'Rt = f^2 / (8 r). Ra = f^2 / (32 r). Valid for f < 2r.',
   source: "Machinery's Handbook; Sandvik Coromant formulas",
+  proof: [
+    { name: '0.8 mm nose radius at 0.2 mm/rev', sys: 'mm', vals: { f: 0.2, r: 0.8 }, expect: [['Theoretical Rt (peak to valley)', 'um', 6.25, 0.005]], source: 'Mitsubishi Materials, turning formulas (mmc-carbide.com/en_jp/technical_information/formula/tec_turning_formula)', note: 'The page works it to 6.25 um and then quotes about 6 um.' },
+    { name: '0.5 mm nose radius at 0.1 mm/rev', sys: 'mm', vals: { f: 0.1, r: 0.5 }, expect: [['Theoretical Rt (peak to valley)', 'um', 2.5, 0.005]], source: 'Keyence, turning formulas (keyence.com/ss/products/measure-sys/machining/formula/cutting.jsp)' },
+  ],
 },
 {
   id: 'millfinish', level: 'advanced', group: 'Milling', title: 'Milling surface finish',
@@ -693,6 +711,10 @@ const TOOLS = [
     ? (t => [R('Cut time', t, 'min', 3), R('Cut time', t * 60, 's', 1)])(W.pass_time_min(v.len, v.f, v.rpm)) : [],
   working: 'T = L / (f x n).',
   source: "Machinery's Handbook",
+  proof: [
+    { name: '100 mm long at 0.2 mm/rev and 1000 rpm', sys: 'mm', vals: { len: 100, f: 0.2, rpm: 1000 }, expect: [['Cut time', 'min', 0.5, 1e-9], ['Cut time', 's', 30, 1e-9]], source: 'Mitsubishi Materials, turning formulas (mmc-carbide.com/en_jp/technical_information/formula/tec_turning_formula)' },
+    { name: '120 mm long at 0.2 mm/rev and 1100 rpm', sys: 'mm', vals: { len: 120, f: 0.2, rpm: 1100 }, expect: [['Cut time', 'min', 0.55, 0.005], ['Cut time', 's', 33, 0.5]], source: 'Keyence, turning formulas (keyence.com/ss/products/measure-sys/machining/formula/cutting.jsp)', note: 'Published rounded: 0.55 min (33 s); the exact value is 0.545 min (32.7 s).' },
+  ],
 },
 {
   id: 'taper', level: 'simple', group: 'Turning', title: 'Taper',
@@ -793,6 +815,10 @@ const TOOLS = [
   },
   working: 'Vf = fn x n; fn = Vf / n. With constant surface speed (G96) the rpm, and so the feed per minute, change with the diameter: convert at the diameter you care about.',
   source: "Sandvik Coromant turning formulas; Machinery's Handbook (feeds).",
+  proof: [
+    { name: '120 mm/min at 500 rpm', sys: 'mm', vals: { rpm: 500, vf: 120 }, expect: [['Feed per revolution for that feed per minute', 'mm/rev', 0.24, 1e-9]], source: 'Mitsubishi Materials, turning formulas (mmc-carbide.com/en_jp/technical_information/formula/tec_turning_formula)' },
+    { name: '150 mm/min at 600 rpm', sys: 'mm', vals: { rpm: 600, vf: 150 }, expect: [['Feed per revolution for that feed per minute', 'mm/rev', 0.25, 1e-9]], source: 'Keyence, turning formulas (keyence.com/ss/products/measure-sys/machining/formula/cutting.jsp)' },
+  ],
 },
 {
   id: 'roughtime', level: 'advanced', group: 'Turning', title: 'Multi-pass turning time',
@@ -1479,6 +1505,13 @@ const TOOLS = [
   },
   working: 'Best wire w = P / (2 cos(a/2)): 0.57735 P (60 deg), 0.56368 P (55), 0.51645 P (29), 0.51764 P (30). M = E + w (1 + 1 / sin(a/2)) - (P/2) cot(a/2): for 60 deg M = E + 3w - 0.866025 P; 55 deg E + 3.1657 w - 0.9605 P; 29 deg E + 4.9939 w - 1.9334 P. Basic E = D - 0.649519 P (60), D - 0.640327 P (55), D - 0.5 P (ACME, trapezoidal), D - 0.3 P (Stub ACME). Lead-angle correction neglected: on ACME and other coarse or multi-start threads it is not small, and the measurement should be corrected as the standard (or the wire maker) describes.',
   source: "Machinery's Handbook (screw thread measurement), NBS Handbook H28 (wire method); the general angle form is geometry (docs/sources.md, Threads round 3).",
+  proof: [
+    { name: '1/2-13 UNC with 0.045 in wires, pitch diameter 0.4428 in', sys: 'inch', vals: { form: 60, major: 0.5, pitch: 13, wire: 0.045, pd: 0.4428 }, expect: [['Measurement over three wires', 'in', 0.5112, 0.00005], ['Best wire size', 'in', 0.0444, 0.00005]],
+      source: 'Little Machine Shop, Three-wire method (littlemachineshop.com/instructions/threewiremethod.pdf): M = 0.5112 gives E = 0.4428. Best wire for 13 TPI 0.0444 in: Engineers Edge, measuring pitch diameters (engineersedge.com/mechanical,045tolerances/measuring_pitch_diameters_14259.htm).',
+      note: 'The published example works from the measurement to the pitch diameter; here the same numbers run the other way.' },
+    { name: 'Best wire for 20 TPI', sys: 'inch', vals: { form: 60, major: 0.25, pitch: 20 }, expect: [['Best wire size', 'in', 0.0289, 0.00005]],
+      source: 'Engineers Edge, measuring pitch diameters (best wire 0.0289 in for 20 TPI); Little Machine Shop lists 0.029 in.' },
+  ],
 },
 {
   id: 'threaddata', level: 'simple', group: 'Threads', title: 'Thread data and limits',
@@ -1989,6 +2022,12 @@ const TOOLS = [
   },
   working: 'x = cx + (D/2) cos(a0 + 360 i / n), y = cy + (D/2) sin(a0 + 360 i / n). Angles measured counter-clockwise from +X.',
   source: "Machinery's Handbook (hole circles)",
+  proof: [
+    { name: '6 holes on a 127 mm bolt circle', sys: 'mm', vals: { dia: 127, n: 6, start: 0 }, expect: [['Hole 1 X', null, 63.5, 0.0005], ['Hole 1 Y', null, 0, 0.0005], ['Hole 2 X', null, 31.75, 0.0005], ['Hole 2 Y', null, 54.99, 0.005], ['Hole 3 X', null, -31.75, 0.0005], ['Hole 4 X', null, -63.5, 0.0005], ['Hole 5 Y', null, -54.99, 0.005], ['Hole 6 X', null, 31.75, 0.0005]],
+      source: 'J. Nilsson, machine shop tutorials, 6 hole pattern (jonilsson.github.io/machine-shop-tutorials/bolt_circles/6_hole_pattern).', note: 'The tutorial numbers the holes in another order (1 and 2 on the X axis); the positions are the same.' },
+    { name: '6 holes on a 5 in bolt circle', sys: 'inch', vals: { dia: 5, n: 6, start: 0 }, expect: [['Hole 1 X', null, 2.5, 0.00005], ['Hole 2 X', null, 1.25, 0.00005], ['Hole 2 Y', null, 2.165, 0.0005], ['Hole 4 X', null, -2.5, 0.00005]],
+      source: 'J. Nilsson, machine shop tutorials, 6 hole pattern (the same flange in inch).' },
+  ],
 },
 {
   id: 'holegrid', level: 'simple', group: 'Geometry', title: 'Rectangular hole grid',
@@ -2478,6 +2517,10 @@ const TOOLS = [
   },
   working: 'Position deviation (diameter) = 2 x sqrt(dX^2 + dY^2); with dZ for a spherical zone, 2 x sqrt(dX^2 + dY^2 + dZ^2). The factor 2 is because the tolerance is a diameter and sqrt(...) is the radial offset. Bonus (MMC) = |actual size - MMC size|; (LMC) = |actual size - LMC size|; none at RFS. Allowed = stated tolerance + bonus. Hole MMC = smallest size, pin MMC = largest size. Measure dX, dY in the datum reference frame. Datum feature shift (MMB) is not included.',
   source: 'GD&T Basics (true position, MMC); Wevolver (true position formula); Skill-Lync and JLCCNC (bonus at MMC and LMC). Standard: ASME Y14.5-2018 (position). See docs/gdt.md.',
+  proof: [
+    { name: 'Off by 0.0015 in X and in Y', sys: 'inch', vals: { dx: 0.0015, dy: 0.0015 }, expect: [['Position deviation (diameter)', 'in', 0.004243, 0.0000005]], source: 'CNCCookbook, GD&T true position (cnccookbook.com/gdt-true-position): True Position = 2 x SQRT(XVAR^2 + YVAR^2).' },
+    { name: 'Off by 0.25 in X and in Y', sys: 'inch', vals: { dx: 0.25, dy: 0.25 }, expect: [['Position deviation (diameter)', 'in', 0.7071, 0.00005]], source: 'CNCCookbook, GD&T true position.' },
+  ],
 },
 {
   id: 'gdtbonus', level: 'advanced', group: 'GD&T', title: 'Bonus, virtual and resultant condition',

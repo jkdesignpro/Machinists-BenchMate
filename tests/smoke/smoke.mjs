@@ -3456,6 +3456,93 @@ const mnorm = v => String(v).replace(/^UNS\s*/i, '').replace(/\s*\([^)]*\)/g, ''
 for (const m of mat.materials) for (const [k, u] of Object.entries(m.unsourced || {}))
   if (u && (m.fields[k] || []).some(v => mnorm(v.value) === mnorm(u))) problems.push(`[${where}] ${m.grade} ${k}: "${u}" is printed by a source but listed as unsourced`);
 
+// 0.9.0: Verification page, reference checks, vibration check, job quote, cut log, workspace order, phone result strip.
+where = 'verification';
+await mode('advanced');
+await open('verify', 50);
+await page.waitForFunction(() => /values agree/.test((document.querySelector('#vsum') || {}).textContent || ''), null, { timeout: 8000 });
+const vsum = await page.$eval('#vsum', e => e.innerText.replace(/\s+/g, ' '));
+const vm = vsum.match(/(\d+) of (\d+) values agree/i), vk = (vsum.match(/(\d+) known differences/) || [0, 0])[1];
+if (!vm || +vm[2] < 150 || +vm[1] + +vk !== +vm[2] || / differ\./.test(vsum)) problems.push(`[${where}] expected every value to agree or be a known difference: "${vsum}"`);
+const vbad = await page.$$eval('#vlist .badge.differs', b => b.length);
+if (vbad) problems.push(`[${where}] ${vbad} values shown as Differs`);
+const refs = await page.evaluate(async () => { const out = []; for (const c of REFCHECKS) for (const r of await refRun(c)) if (!r.ok && !r.known) out.push(c.tool + ' ' + c.name + ': ' + r.label + ' ' + r.val + ' got ' + r.got); return out; });
+if (refs.length) problems.push(`[${where}] ${refs.join('; ')}`);
+await open('fits', 300);
+if (!(await page.$('#main details.proof'))) problems.push(`[${where}] the ISO fits page has no "Checked against published values" panel`);
+where = 'bolt proof';
+const boltPr = await page.evaluate(() => { const t = TOOLS.find(x => x.id === "bolt"); return proofRun(t, t.proof[0]).map(r => r.label + '=' + r.got); });
+if (!boltPr.some(x => /^Hole 2 Y=54\.99/.test(x))) problems.push(`[${where}] table cell check: ${boltPr.join(', ')}`);
+
+where = 'vibration check';
+await page.evaluate(() => { VIB.mode = 'typed'; VIB.f = 159.2; VIB.val = 9.81; VIB.q = 0; });
+await open('vibcheck', 80);
+const vt = await page.$eval('#vbres', e => e.innerText.replace(/\s+/g, ' '));
+if (!/Velocity, peak 9\.81/.test(vt) || !/Displacement, peak 9\.81/.test(vt)) problems.push(`[${where}] 9.81 m/s2 at 159.2 Hz should be 9.81 mm/s and 9.81 um: "${vt.slice(0, 200)}"`);
+await page.evaluate(() => { VIB.mode = 'file'; });
+await open('vibcheck', 80);
+let vcsv = 'time,X\n'; for (let i = 0; i < 4096; i++) { const t = i / 1000; vcsv += t + ',' + (2 * Math.sin(2 * Math.PI * 50 * t)).toFixed(6) + '\n'; }
+await page.setInputFiles('#vbfile', { name: 'sine.csv', mimeType: 'text/csv', buffer: Buffer.from(vcsv) });
+await page.waitForFunction(() => /Levels in the band/i.test((document.querySelector('#vbres') || {}).textContent || ''), null, { timeout: 4000 }).catch(() => {});
+const vf = await page.$eval('#vbres', e => e.innerText.replace(/\s+/g, ' '));
+if (!/X 4\.50\d mm\/s/.test(vf) || !/1\.41\d\d m\/s²/.test(vf)) problems.push(`[${where}] a 2 m/s2 sine at 50 Hz should read 4.50 mm/s and 1.414 m/s2 RMS: "${vf.slice(0, 240)}"`);
+const vpk = await page.$eval('#vbspec', e => e.innerText);
+if (!/50\.0\d Hz/.test(vpk)) problems.push(`[${where}] no peak at 50 Hz: "${vpk.slice(0, 200)}"`);
+await page.evaluate(() => { VIB.mode = 'typed'; localStorage.removeItem('bm.vib.base'); });
+
+where = 'job quote';
+await page.evaluate(() => localStorage.removeItem('bm.quote'));
+await open('jobquote', 80);
+const jq = await page.$eval('#qres', e => e.innerText.replace(/\s+/g, ' '));
+if (!/Machine time: total 8\.50/.test(jq) || !/Price for the job 796\.88/.test(jq)) problems.push(`[${where}] 60 min setup + 100 x 4.5 min at 75/h with 25 % markup should be 8.50 h and 796.88: "${jq.slice(0, 300)}"`);
+
+where = 'cut log';
+await page.evaluate(() => localStorage.removeItem('bm.cutlog'));
+await units('inch');
+await open('advmill', 200);
+const logBtn = await page.$$eval('#main button', bs => bs.findIndex(b => /Log this cut/.test(b.textContent)));
+if (logBtn < 0) problems.push(`[${where}] the milling advisor has no "Log this cut"`);
+else {
+  await page.evaluate(i => document.querySelectorAll('#main button')[i].click(), logBtn);
+  await page.waitForTimeout(150);
+  await page.click('#cladd');
+  await page.waitForTimeout(80);
+  const cl = await page.$eval('#cllist', e => e.innerText.replace(/\s+/g, ' '));
+  if (!/Milling/.test(cl) || !/rpm/.test(cl)) problems.push(`[${where}] the logged cut is not listed: "${cl.slice(0, 200)}"`);
+  await page.fill('#clq', 'nothing-matches-this');
+  if (!/No entry matches/.test(await page.$eval('#cllist', e => e.innerText))) problems.push(`[${where}] search does not filter`);
+}
+await page.evaluate(() => { localStorage.removeItem('bm.cutlog'); CLMEM.q = ''; CLMEM.form = null; });
+
+where = 'workspace order';
+await page.evaluate(() => { localStorage.removeItem('bm.secorder'); go('#/w/milling'); });
+await page.waitForTimeout(80);
+await page.click('.wsarrb');
+const firstTwo = async () => page.$$eval('.wsarr', g => [...g[0].querySelectorAll('.wsat')].slice(0, 2).map(x => x.textContent));
+const before = await firstTwo();
+await page.click('.wsarr .wsar:nth-child(2) button[title$=" up"]');
+const after = await firstTwo();
+if (after[0] !== before[1] || after[1] !== before[0]) problems.push(`[${where}] moving the second tool up: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+await page.click('.wsarrb');
+const card0 = await page.$eval('#main .cards', g => (g.querySelector('h3, .tct b, b') || g).textContent);
+if (!card0.includes(before[1])) problems.push(`[${where}] the cards do not follow the new order: "${card0.slice(0, 80)}"`);
+await page.evaluate(() => localStorage.removeItem('bm.secorder'));
+
+where = 'phone result strip';
+await page.setViewportSize({ width: 390, height: 700 });
+await open('advmill', 300);
+await page.$eval('#main', m => { m.scrollTop = 0; });
+await page.waitForTimeout(150);
+const strip = await page.evaluate(() => { const s = document.querySelector('#rstrip'); return s && !s.hidden ? s.textContent : ''; });
+if (!/RPM/.test(strip)) problems.push(`[${where}] no result strip while the result is out of sight: "${strip}"`);
+await page.evaluate(() => document.querySelector('#main .hero').scrollIntoView());
+await page.waitForTimeout(150);
+if (await page.evaluate(() => !document.querySelector('#rstrip').hidden)) problems.push(`[${where}] the strip stays while the result is in view`);
+if ((await page.getAttribute('#search', 'placeholder')).includes('Ctrl')) problems.push(`[${where}] the search box shows the Ctrl+K hint on a phone`);
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(80);
+if (await page.evaluate(() => { const s = document.querySelector('#rstrip'); return s && getComputedStyle(s).display !== 'none'; })) problems.push(`[${where}] the strip shows on a wide screen`);
+
 await browser.close();
 server.close();
 if (problems.length) {

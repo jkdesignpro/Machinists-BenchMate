@@ -1846,3 +1846,37 @@ All wording is BenchMate's own. A statement with fewer than two independent publ
 - UNR external minor diameter limits: no public formula or table beyond ASME B1.1 itself (engineersedge forum, AMESweb read).
 - Involute spline fit class tolerances (ANSI B92.1, ISO 4156): only the standards and Machinery's Handbook print them; Kroczak and Dudziak, WCE 2011 (https://www.iaeng.org/publication/WCE2011/WCE2011_pp2361-2363.pdf) names the fit classes but gives no deviations.
 - MJ thread profile: only the paywalled SAE MA1370 / ISO 5855.
+
+## Additions in 0.9.0, accessed 2026-12-24
+Every page below was read on 2026-12-24. Values printed by only one publisher are marked so on the Verification page ("one publisher, to be verified").
+
+### Worked examples on the everyday tools (`proof` in `app/tools.js`)
+- Mitsubishi Materials, turning formulas: https://mmc-carbide.com/en_jp/technical_information/formula/tec_turning_formula (cutting speed 50 mm at 700 rpm = 110 m/min; feed 120 mm/min at 500 rpm = 0.24 mm/rev; cut time 100 mm at 0.2 mm/rev and 1000 rpm = 0.5 min; finish 0.8 mm nose at 0.2 mm/rev = 6.25 um). Works with pi = 3.14.
+- Mitsubishi Materials, milling formulas: https://www.mmc-carbide.com/us/technical_information/formula/tec_milling_formula (5 in at 350 rpm = 457.9 SFM; 125 mm at 350 rpm = 137.4 m/min; 10 teeth, 500 rpm, 20 in/min = 0.004 in per tooth; 500 mm/min = 0.1 mm per tooth).
+- Keyence, turning formulas: https://keyence.com/ss/products/measure-sys/machining/formula/cutting.jsp (60 mm at 500 rpm = about 94 m/min; 150 mm/min at 600 rpm = 0.25 mm/rev; 120 mm at 0.2 mm/rev and 1100 rpm = 0.55 min; 0.5 mm nose at 0.1 mm/rev = 2.5 um).
+- Keyence, milling formulas: https://keyence.com/ss/products/measure-sys/machining/formula/milling.jsp (100 mm at 400 rpm = 125.6 m/min; 450 mm/min, 10 teeth, 600 rpm = 0.075 mm per tooth; 0.2 mm, 8 teeth, 600 rpm = 960 mm/min).
+- Little Machine Shop, three-wire method: https://littlemachineshop.com/instructions/threewiremethod.pdf (1/2-13, 0.045 in wires, M = 0.5112, E = 0.4428).
+- Engineers Edge, measuring pitch diameters: https://engineersedge.com/mechanical,045tolerances/measuring_pitch_diameters_14259.htm (best wire 0.57735 P; 13 TPI 0.0444 in, 20 TPI 0.0289 in).
+- J. Nilsson, machine shop tutorials, 6 hole pattern: https://jonilsson.github.io/machine-shop-tutorials/bolt_circles/6_hole_pattern (127 mm / 5 in bolt circle).
+- CNCCookbook, GD&T true position: https://cnccookbook.com/gdt-true-position (0.0015 in in X and Y = 0.004243; 0.25 = 0.7071).
+
+### Table checks (`app/verify.js`)
+- M10 x 1.5 6g: AmesWeb https://amesweb.info/Screws/metric-external-thread-dimensions-chart.aspx, Bossard F-079 https://www.bossard.com.cn/-/media/bossard-group/website/documents/technical-resources/en/f-079-en.pdf, Wikipedia https://en.wikipedia.org/wiki/ISO_965. 6H: Bossard only (BenchMate's own table also has CDE and Ganter).
+- 1/4-20 2A and 2B: efunda https://www.efunda.com/designstandards/screws/unified.cfm. The 2B maximum pitch diameter (0.2224) is the known 0.0001 in difference also seen against Vermont Gage (core/src/threads.rs tests); the check shows it as a known difference. Tried in 0.9.0: rounding the sum of the unrounded basic pitch diameter and tolerance fixes this row but breaks eleven others, so the rule was kept.
+- ISO fits: Roymech https://www.roymech.co.uk/Useful_Tables/ISO_Tolerances/how-to-use-iso-tolerances/ (40 H7/g6, 110 H11 and e9, 300 K7, 1300 E7 and e7) and Wikipedia https://en.wikipedia.org/wiki/Slip_fit (50 H8/f7, H7/k6, H7/p6).
+- Hardness: Mitutoyo Bulletin 2059(2) https://mitutoyo.com/webfoo/wp-content/uploads/2059_Hardness_Tester_Conv_PG.pdf and the same chart at https://web.mst.edu/jthomas/classes/2211/lessons/hardness/assignment/mitutoyo_hardness_chart.pdf (ASTM E140 based). BenchMate's table is ISO 18265; HB at HRC 50 differs (481 against 487.6), shown side by side. Tensile strength is not compared (ASTM A370 and ISO 18265 use different conversions).
+- Steel bar weight: Carpenter https://www.carpentertechnology.com/hubfs/PDFs/WeightofBarSteelPerLinealFoot.pdf and PMPA https://www.pmpa.org/wp-content/uploads/2022/05/CC-106-Weights-of-Bars.pdf (489.6 lb/ft3).
+- Sine bar: LibreTexts, Manufacturing Processes 4-5, Unit 3 https://workforce.libretexts.org/Bookshelves/Manufacturing/Manufacturing_Processes_4-5_(Virasak)/01%3A_Milling_Machines/01.4%3A_Unit_3%3A_Sine_Bar (one publisher).
+- Not used: icscuttingtools tap drill page (calculator only, no printed example); Engineers Edge tap drill page (formula, no example); Sandvik formula pages (rendered by script, nothing readable).
+
+### Vibration (`core/src/vibration.rs`, `app/vibration.js`)
+- Newport, vibration control unit conversion: https://www.newport.com/t/vibration-control-unit-conversion-charts-and-constants (V = 6.28 f D, A = 0.0163 f V, V = 61.4 A / f; RMS = 0.707 peak; peak to peak = 2 peak; 1 g = 9.807 m/s2).
+- Arup, Strutt vibration converter: https://strutt.arup.com/help/Vibration/VibrationConvert.htm (v = 2 pi f d, a = (2 pi f)^2 d).
+- The Modal Shop, why shake at 159.2 Hz: https://www.modalshop.com/rental/learn/vibration/why-shake-at-159-hz (9.81 m/s2 = 9.81 mm/s = 9.81 um at 159.2 Hz; 1 g = 1 in/s at 61.4 Hz).
+- G. Heinzel, A. Ruediger, R. Schilling, Spectrum and spectral density estimation by the DFT (2002): https://holometer.fnal.gov/GH_FFT.pdf (Hann NENBW = 1.5 bins, section 8.2; V rms = V pk / sqrt 2).
+- Siemens, window correction factors: https://community.sw.siemens.com/articles/en_US/Knowledge/window-correction-factors (Hann amplitude factor 2.00, energy factor 1.63, which is sqrt(8/3), the same 1.5 bins).
+- ifm, fundamentals of vibration and MathWorks convertVibration were read; nothing beyond the above was taken.
+- Severity zones (ISO 20816) are not public and are not used: the page compares with the user's own baseline.
+
+### Job time and quote (`core/src/quote.rs`)
+Shop arithmetic with the user's own times and rates; markup (profit on cost) and margin (profit on price) as defined in the module. No external values.
