@@ -2,7 +2,7 @@
 
 A free, open-source (AGPLv3) machinist's calculator, built to sit beside the machine. Native, offline, no account. For all machinists and all machines: mills, lathes, Swiss-type and more.
 
-**Status:** v0.9.0, an early public version: 227 tools on 191 pages. Feedback is very welcome (see *Feedback* below). The Rust formula core and the app UI run in a browser and as a native desktop app (Tauri 2) for Windows, macOS (Apple Silicon) and Linux.
+**Status:** v0.10.0, an early public version: 228 tools on 192 pages. Feedback is very welcome (see *Feedback* below). The Rust formula core and the app UI run in a browser and as a native desktop app (Tauri 2) for Windows, macOS (Apple Silicon) and Linux.
 
 **Try it in your browser:** https://jkdesignpro.github.io/Machinists-BenchMate/ (nothing to install; after the first visit it works offline, and Chrome or Edge can install it as an app). Or download the desktop app from the [Releases page](https://github.com/jkdesignpro/Machinists-BenchMate/releases).
 

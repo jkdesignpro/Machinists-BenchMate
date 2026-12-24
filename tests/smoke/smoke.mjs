@@ -43,6 +43,7 @@ page.on('dialog', d => { problems.push(`[${where}] unexpected dialog: ${d.messag
 // First run: no saved layout, so Home asks what the user mostly does.
 await page.goto(base, { waitUntil: 'load' });
 await page.waitForSelector('#main .onb, #main .dgrid');
+await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done);
 await page.evaluate(() => setShowSrc(true));
 const ver = await page.textContent('#ver');
 if (!/^v\d+\.\d+\.\d+/.test(ver || '')) problems.push(`version label missing: "${ver}"`);
@@ -86,6 +87,7 @@ if (!(await page.$('#main .dgrid .wd:first-child.l'))) problems.push(`[${where}]
 }
 await page.click('#dedit');
 await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done);
 await page.waitForSelector('#main .dgrid .wd');
 const w3 = await page.$$eval('#main .dgrid .wd', ws => ws.length);
 if (w3 !== w0) problems.push(`[${where}] layout not kept after a restart: ${w3} widgets, expected ${w0}`);
@@ -214,7 +216,7 @@ if ((await keyNow()) !== '#203a8f #ffffff #203a8f') problems.push(`[${where}] pi
 const lift = await page.evaluate(() => document.documentElement.style.getPropertyValue('--key-lift'));
 if (lift === '#203a8f' || !/^#[0-9a-f]{6}$/.test(lift)) problems.push(`[${where}] navy was not lightened for text on the dark panel, got "${lift}"`);
 if (!(await page.$('.swpick.on'))) problems.push(`[${where}] the picker is not marked for a custom colour`);
-await page.reload(); await page.waitForSelector('#main h1, #main .wshead, #main .dhead');
+await page.reload(); await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done); await page.waitForSelector('#main h1, #main .wshead, #main .dhead');
 if ((await keyNow()) !== '#203a8f #ffffff #203a8f') problems.push(`[${where}] accent not kept after a reload, got "${await keyNow()}"`);
 await page.click('#menubtn');
 await page.click('#maccent button[data-c="#ffb000"]');
@@ -3434,6 +3436,7 @@ await page.dispatchEvent('#main [data-k="bore"]', 'input');
 await page.fill('#bpname', 'Smoke 8 mm key');
 await page.click('#bpsave');
 await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done);
 await page.waitForFunction(() => state && state.W);
 await open('cycbroach', 200);
 await page.fill('#main [data-k="bore"]', '40');
@@ -3528,6 +3531,41 @@ else {
   if (!/No entry matches/.test(await page.$eval('#cllist', e => e.innerText))) problems.push(`[${where}] search does not filter`);
 }
 await page.evaluate(() => { localStorage.removeItem('bm.cutlog'); CLMEM.q = ''; CLMEM.form = null; });
+
+// Before the guides and drawings are in (app.js, loadLate): Home and every calculator work, and give what they give
+// afterwards; a page that draws itself says it is loading, then appears.
+where = 'first screen';
+{
+  const cx = await browser.newContext(), p2 = await cx.newPage(); let free; const held = new Promise(r => { free = r; });
+  p2.on('pageerror', e => problems.push(`[${where}] uncaught: ${e.message}`));
+  const names = [...(await readFile(path.join(appDir, 'index.html'), 'utf8')).matchAll(/type="text\/late" data-src="([^"]+)"/g)].map(m => m[1]);
+  await p2.route(u => names.includes(u.pathname.slice(1)), async r => { await held; await r.continue(); });
+  await p2.goto(base); await p2.waitForSelector('#main .onb, #main .dgrid');
+  const probe = () => p2.evaluate(() => {
+    const out = {};
+    for (const sys of ['inch', 'mm']) for (const t of TOOLS.filter(t => !t.render && t.fields)) {
+      const v = {}; t.fields(sys).forEach(f => { v[f.id] = f.def === '' ? NaN : +f.def; });
+      let r; try { r = JSON.stringify(t.calc(v, state.W, sys)); if (t.panel) t.panel(v, state.W, sys, []); if (t.table) t.table(v, state.W, sys, 0); if (t.sends) t.sends(v, state.W, sys); } catch (e) { r = e.name === 'ReferenceError' ? 'needs a late file: ' + e.message : 'x'; }
+      out[t.id + ' ' + sys] = r;
+    }
+    return out;
+  });
+  const before = await probe();
+  for (const [k, r] of Object.entries(before)) if (/^needs a late/.test(r)) problems.push(`[${where}] ${k} ${r}`);
+  await p2.evaluate(() => openTool('cncguide')); await p2.waitForTimeout(100);
+  if (!/Loading/.test(await p2.$eval('#main', e => e.innerText))) problems.push(`[${where}] a guide should say that it is loading`);
+  await p2.evaluate(() => { sendTo('advmill', { d: 0.5 }); }); await p2.waitForTimeout(150);
+  if (!/RPM/i.test(await p2.$eval('#main', e => e.innerText))) problems.push(`[${where}] the milling advisor should work before the late files`);
+  const drawn = () => p2.$$eval('#main svg', a => a.map(x => x.outerHTML.length).reduce((x, y) => x + y, 0)), d0 = await drawn();
+  await p2.evaluate(() => openTool('cncguide')); free();
+  await p2.waitForFunction(() => LATE.done, null, { timeout: 20000 }); await p2.waitForTimeout(200);
+  if ((await p2.$eval('#main', e => e.innerText)).length < 3000) problems.push(`[${where}] the guide did not appear once loaded`);
+  await p2.evaluate(() => openTool('advmill')); await p2.waitForTimeout(150);
+  if (!(await drawn() > d0)) problems.push(`[${where}] the drawing did not appear once loaded`);
+  const after = await probe();
+  for (const k of Object.keys(after)) if (after[k] !== before[k]) problems.push(`[${where}] ${k} differs before and after the late files`);
+  await cx.close();
+}
 
 where = 'maker data';
 {

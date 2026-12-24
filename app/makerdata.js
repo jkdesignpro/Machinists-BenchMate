@@ -84,7 +84,7 @@ function mdFusion(txt) {
     const no = t['post-process'] && t['post-process'].number; if (nos.size > 1 && no > 0) tool.tno = 'T' + no;
     const sv = t['start-values'] || {}, ps = Array.isArray(sv.presets) ? sv.presets : Object.entries(sv).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => ({ name: k === '*' ? '' : k, ...v }));
     const op = drill ? 'Drilling' : type.startsWith('Tap') ? 'Tapping' : type === 'Reamer' ? 'Reaming' : 'Milling';
-    const pre = ps.map(p => ({ op, mat: String(p.name || (p.material && p.material.query) || '').trim(), vc: pos(p.v_c), fz: op === 'Milling' ? pos(p.f_z) : '', fn: op === 'Milling' ? '' : pos(p.f_n), rpm: pos(p.n), ap: p['use-stepdown'] === false ? '' : pos(p.stepdown), ae: p['use-stepover'] === false ? '' : pos(p.stepover) })).filter(p => p.vc !== '' && (p.fz !== '' || p.fn !== ''));
+    const pre = ps.filter(p => p && typeof p === 'object').map(p => ({ op, mat: String(p.name || (p.material && p.material.query) || '').trim(), vc: pos(p.v_c), fz: op === 'Milling' ? pos(p.f_z) : '', fn: op === 'Milling' ? '' : pos(p.f_n), rpm: pos(p.n), ap: p['use-stepdown'] === false ? '' : pos(p.stepdown), ae: p['use-stepover'] === false ? '' : pos(p.stepover) })).filter(p => p.vc !== '' && (p.fz !== '' || p.fn !== ''));
     return { tool, presets: pre };
   });
 }
@@ -108,7 +108,7 @@ async function mdOpen(f, redraw) {
 function mdShowTables(gs, none) {
   // A page of running text or a poor scan gives rows of loose numbers too: keep the tables with something known in them.
   const good = gs.filter(g => g.rows.length > 1 && g.cols.some(c => ['vc', 'fz', 'fn', 'rpm', 'vf', 'part', 'lcf', 'quantity'].includes(c.role)) && g.cols.filter(c => c.role !== 'skip').length > 1);
-  if (good.length) gs.splice(0, gs.length, ...good); else if (gs[0] && gs[0].page) gs.length = 0;
+  if (good.length) gs.splice(0, gs.length, ...good); else { const some = gs.filter(g => !g.page && g.rows.length); gs.splice(0, gs.length, ...some); }
   if (!gs.length) throw new Error(none);
   MD.grids = gs; MD.gi = 0; MD.off = {}; MD.view = 'table';
   // Open on the first table with cutting data in it.

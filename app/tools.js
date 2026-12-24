@@ -4,6 +4,9 @@
 // `W` is the Rust (WebAssembly) formula module; no formulas are duplicated in JS.
 const R = (label, value, unit, dp = 3, chk, extra) => Object.assign({ label, value, unit, dp, chk }, extra || {});
 const lenU = s => (s === 'inch' ? 'in' : 'mm');
+const gesc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Notes on a spline measuring pin (also used by its drawing).
+const SPLINE_PIN_MSG = ['This pin does not touch the involute flanks', 'This pin sits on the root', 'This pin does not stand proud of the teeth'];
 const spdU = s => (s === 'inch' ? 'SFM' : 'm/min');
 const feedRevU = s => (s === 'inch' ? 'in/rev' : 'mm/rev');
 const feedMinU = s => (s === 'inch' ? 'in/min' : 'mm/min');

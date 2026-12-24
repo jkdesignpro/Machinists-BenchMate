@@ -4,6 +4,9 @@ All notable changes to Machinists BenchMate. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+Your drawings, your tool makers' data and your own cuts.
+
 ### Added
 - **G71 / G70 from a drawing**: open a DXF of the part (or use the 2D sketcher's drawing) and the roughing profile is written for you, outside or bore. Half view, full view or section; the centreline, the front face and the units are found or picked; fillets and radii stay arcs (G02 and G03 with R). Grooves and undercuts, which G71 type I cannot cut, are passed over and listed with their Z and depth. The profile is exact: it is checked against a brute-force outline on 300 random parts.
 - **Tool maker data** (Reference > Shop): read speeds, feeds and tools from a maker's PDF data sheet, a Fusion tool library (`.tools` or `.json`), a CSV file or a table you paste. BenchMate finds the tables, works out what each column is (English, German and common French, Italian and Spanish headings), and shows them so you can correct a column, a diameter band or the units before you save. Tools can be added to the tool library. Every record keeps its maker, document, page and date. All of it stays on your device. A scanned PDF (pictures of pages) cannot be read.
@@ -11,6 +14,7 @@ All notable changes to Machinists BenchMate. Versions follow semver.
 - **Cut log**: has the tool material (a cut without it is listed, but not averaged), and the drilling and reaming advisors have *Log this cut* too.
 
 ### Changed
+- **The first visit to the web version is quicker.** Guides, drawings and pages that only one tool uses load after the first screen. Measured in a slowed browser: an old PC 1.2 to 0.9 s, a mid-range phone on 4G 2.1 to 1.6 s, a cheap phone on slow 4G 7.7 to 4.8 s. Later visits open from the device in about half a second, as before.
 - G71 / G70: a rounded arc end that turns the curve back by less than the control's own step (0.001 mm, 0.0001 in) is no longer refused as an undercut.
 
 ## [0.9.0] - 2026-12-24

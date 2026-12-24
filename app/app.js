@@ -354,6 +354,22 @@ function initSearch() {
 }
 
 // ---- Main area ----
+// ---- Files loaded after the first screen ----
+// index.html lists them as type="text/late": guides, drawings and pages that only their own tools use. Home and the
+// calculators work without them (a drawing appears when it is there); a page that draws itself waits.
+const LATE = { done: false, failed: false, page: false, wait: [] };
+function loadLate() {
+  const all = [...document.querySelectorAll('script[type="text/late"]')]; let left = all.length;
+  const end = () => {
+    if (--left > 0) return;
+    if (LATE.failed) { if (LATE.page) renderMain(); return; }
+    LATE.done = true; const w = LATE.wait.splice(0);
+    if (LATE.page) { LATE.page = false; renderMain(); } else w.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  };
+  if (!left) { LATE.done = true; return; }
+  all.forEach(t => { const s = document.createElement('script'); s.async = false; s.onload = end; s.onerror = () => { LATE.failed = true; end(); }; s.src = t.dataset.src; document.body.appendChild(s); });
+}
+
 function render() {
   state.route = parseHash();
   const r = state.route;
@@ -366,7 +382,7 @@ function render() {
 }
 function renderMain() {
   const r = state.route, main = $('#main');
-  main.innerHTML = ''; main.className = 'k-' + r.kind; resultStrip(null);
+  main.innerHTML = ''; main.className = 'k-' + r.kind; resultStrip(null); LATE.page = false; LATE.wait.length = 0;
   if (r.kind === 'ws') renderWorkspace(main, WORKSPACES.find(w => w.id === r.id));
   else if (r.kind === 'tool') renderPage(main, PAGES[r.id], r.tab);
   else if (r.kind === 'news') renderNews(main);
@@ -459,7 +475,10 @@ function renderPage(main, page, tabId) {
   $('.w', why).textContent = t.working || ''; $('.s', why).textContent = t.source || '';
   why.open = state.mode === 'expert'; if (state.mode === 'simple') why.hidden = true;
   let api = null;
-  if (t.render) {
+  if (t.render && !LATE.done) {
+    LATE.page = true;
+    const card = document.createElement('div'); card.className = 'card wide'; card.innerHTML = '<div class="body"><p class="desc">' + (LATE.failed ? 'Part of BenchMate could not be loaded. Check the connection, then reload the page.' : 'Loading...') + '</p></div>'; body.appendChild(card);
+  } else if (t.render) {
     // Reference drawing for a tool that draws its own screen: a key to the names its tables use.
     // Folded state is the user's choice (one setting for all tools); folded by default in Compact view.
     const ref = !t.ownDrawing && typeof DIAGRAMS !== 'undefined' && DIAGRAMS[t.id];
@@ -496,7 +515,7 @@ function renderPage(main, page, tabId) {
   acts.appendChild(starBtn(page.id, 'ib'));
   body.appendChild(why);
   if (t.proof && t.proof.length && !t.render) body.appendChild(proofPanel(t));
-  else if (t.render && typeof REFCHECKS !== 'undefined' && REFCHECKS.some(c => c.tool === t.id)) body.appendChild(refPanel(t));
+  else if (t.render && LATE.done && typeof REFCHECKS !== 'undefined' && REFCHECKS.some(c => c.tool === t.id)) body.appendChild(refPanel(t));
   if (state.mode === 'expert') openDetails(main);
 }
 // Expert mode opens every evidence table a tool keeps folded. Tools that redraw are caught by the observer.
@@ -819,7 +838,7 @@ function mountTool(host, t, opts) {
       let fill = null; try { fill = t.widget(v, state.W, sys, rows); } catch (e) { fill = null; }
       if (fill) { const box = document.createElement('div'); box.className = 'rwidget'; res.appendChild(box); try { fill(box); } catch (e) { box.remove(); } }
     }
-    if (!mini && rows.length && typeof ownMount === 'function') { try { ownMount(res, t.id, v, sys); } catch (e) { console.error(e); } }
+    if (!mini && rows.length && LATE.done) { try { ownMount(res, t.id, v, sys); } catch (e) { console.error(e); } }
     // A tool may add a table under its results (t.table): { head, rows, dp, copies: [[label, text]] }.
     if (!mini && t.table) {
       let tb = null; try { tb = rows.length ? t.table(v, state.W, sys, dpAdj) : null; } catch (e) { tb = null; }
@@ -843,6 +862,7 @@ function mountTool(host, t, opts) {
     pick.value = ''; saveVals(); update();
   };
   update();
+  if (!LATE.done) LATE.wait.push(() => { if (host.isConnected) update(); });
   const text = () => t.title + '\n' + last.map(r => r.label.replace(/<[^>]+>/g, '') + ': ' + fmt(r.value, r.dp) + (r.unit ? ' ' + r.unit : '')).join('\n');
   return {
     update,
@@ -1033,7 +1053,7 @@ async function boot() {
   const resp = await fetch('benchmate.wasm');
   const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
   state.W = instance.exports;
-  $('#ver').textContent = 'v0.9.0';
+  $('#ver').textContent = 'v0.10.0';
   refreshMachineSelect();
   $('#machine').onchange = e => { Profiles.setActive(e.target.value); renderMain(); };
   $$('#mode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
@@ -1066,5 +1086,7 @@ async function boot() {
   addEventListener('hashchange', render);
   if (!location.hash || location.hash === '#') { const r = lsGet('bm.route'); if (r && r !== '#/home') { history.replaceState(null, '', r); } }
   render();
+  // After the browser has drawn the first screen.
+  requestAnimationFrame(() => setTimeout(loadLate, 0));
 }
 boot().catch(e => { $('#main').textContent = 'Could not load the calculation module: ' + e.message; });

@@ -5,7 +5,6 @@
 // Statements without two independent sources are marked "to be verified".
 'use strict';
 
-const gesc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- Symbols (own drawings, 20 x 20 box, stroke = currentColor) ----------
 function arrowHead(hx, hy, dx, dy) {
