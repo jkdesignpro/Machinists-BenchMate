@@ -163,9 +163,10 @@ pub fn dia_of(head: &str, bare: bool) -> Option<(f64, f64)> {
 }
 
 /// Is the text a name of a cutting quantity on its own (a row label such as `Vc, SFM`)?
-fn quantity(s: &str) -> Option<Role> {
+/// What a row label such as Vc, fz or RPM stands for.
+pub fn quantity(s: &str) -> Option<Role> {
     if s.len() > 24 || value(s).is_some() { return None; }
-    let r = role_of(s);
+    let r = match s.trim().to_lowercase().trim_matches('.') { "pm" | "rprn" | "rpn" => Role::Rpm, _ => role_of(s) };
     if matches!(r, Role::Vc | Role::Fz | Role::Fn | Role::Rpm | Role::Vf | Role::Ap | Role::Ae) { Some(r) } else { None }
 }
 
@@ -218,12 +219,14 @@ pub fn guess(g: &Grid) -> (Vec<Col>, Option<bool>) {
     }
     // Bare sizes as headings (6 8 10 12): three or more in a row, rising, over much smaller values or beside row labels.
     let quant = cols.iter().any(|c| c.role == Role::Quantity);
+    // "Drill diameter 3.0": the size is the last word.
+    let size = |k: usize| { let h = head(k); let tail = h.split_whitespace().last().unwrap_or(""); if quant && h.len() > tail.len() && number(tail).is_some() { dia_of(tail, true) } else if h.chars().filter(|c| c.is_alphabetic()).count() <= 12 { dia_of(h, true) } else { None } };
     let mut i = 0;
     while i < n {
         let mut j = i; let mut last = 0.0;
-        while j < n && numeric[j] { match dia_of(head(j), true) { Some((a, b)) if a.is_finite() && a > last && b >= a && head(j).chars().filter(|c| c.is_alphabetic()).count() <= 12 => { last = a; j += 1; } _ => break } }
-        if j >= i + 3 && (quant || (i..j).all(|k| med(k) < dia_of(head(k), true).unwrap().0 * 0.5)) {
-            for k in i..j { let (a, b) = dia_of(head(k), true).unwrap(); cols[k] = Col { role: if quant { Role::Skip } else if cols[k].role == Role::Fn { Role::Fn } else { Role::Fz }, dlo: a, dhi: b }; }
+        while j < n && numeric[j] { match size(j) { Some((a, b)) if a.is_finite() && a > last && b >= a => { last = a; j += 1; } _ => break } }
+        if j >= i + 3 && (quant || (i..j).all(|k| med(k) < size(k).unwrap().0 * 0.5)) {
+            for k in i..j { let (a, b) = size(k).unwrap(); cols[k] = Col { role: if quant { Role::Skip } else if cols[k].role == Role::Fn { Role::Fn } else { Role::Fz }, dlo: a, dhi: b }; }
         }
         i = j.max(i + 1);
     }
@@ -239,6 +242,8 @@ pub fn guess(g: &Grid) -> (Vec<Col>, Option<bool>) {
         if cols[i].role == Role::Material && numeric[i] { cols[i].role = Role::Skip; }
         if numeric[i] && cols[i].role == Role::Iso { cols[i].role = Role::Skip; }
     }
+    // Diameters that are no numbers: something else.
+    for i in 0..n { if cols[i].role == Role::Dia && cells(i).all(|s| dia_of(s, true).is_none()) { cols[i].role = Role::Skip; } }
     // One column each for the row's own facts.
     for r in [Role::Material, Role::Iso, Role::Dia, Role::Teeth, Role::Shank, Role::FluteLen, Role::Oal, Role::Radius] { let mut seen = false; for c in cols.iter_mut() { if c.role == r { if seen { c.role = Role::Skip; } seen = true; } } }
     let all = norm(&(g.head.join(" ") + " " + &g.rows.iter().flatten().filter(|s| quantity(s).is_some()).cloned().collect::<Vec<_>>().join(" ")));
@@ -268,11 +273,17 @@ pub fn records(g: &Grid, cols: &[Col]) -> Vec<Rec> {
         // Rows are quantities, columns are diameters: a block runs until a quantity comes round again.
         let dc: Vec<usize> = (0..cols.len()).filter(|&i| cols[i].dhi.is_finite()).collect();
         let mut block: Vec<Rec> = vec![]; let mut seen: Vec<Role> = vec![];
+        // "feed" alone: per rev in a table for drills or turning.
+        let per_rev = { let h = norm(&g.head.join(" ")); [" drill", "bohr", "foret", "turning", "mm/r ", "reamer"].iter().any(|k| h.contains(k)) };
+        let kind = |s: &str| quantity(s).map(|r| if r == Role::Fz && per_rev && matches!(norm(s).trim(), "feed" | "vorschub" | "avance" | "avanzamento") { Role::Fn } else { r });
+        // The first label starts every block: with one of the others unread, a block must not run on into the next material.
+        let start = g.rows.iter().find_map(|row| kind(&cell(row, Some(q))));
         for row in &g.rows {
-            let Some(r) = quantity(&cell(row, Some(q))) else { continue };
-            if seen.contains(&r) { out.append(&mut block); seen.clear(); }
-            seen.push(r);
+            // The name is taken even when the label beside it could not be read.
             let m = cell(row, cm); if !m.is_empty() { mat = m; } let m = cell(row, ci); if !m.is_empty() { iso = m; }
+            let Some(r) = kind(&cell(row, Some(q))) else { continue };
+            if seen.contains(&r) || (Some(r) == start && !seen.is_empty()) { out.append(&mut block); seen.clear(); }
+            seen.push(r);
             if block.is_empty() { block = dc.iter().map(|&i| Rec { dlo: cols[i].dlo, dhi: cols[i].dhi, ..blank() }).collect(); }
             for (b, &i) in block.iter_mut().zip(&dc) { put(b, r, &cell(row, Some(i))); if b.material.is_empty() { b.material = mat.clone(); } if b.iso.is_empty() { b.iso = iso.clone(); } }
         }
@@ -350,7 +361,9 @@ fn sizes_row(rows: &[Vec<String>], k: usize) -> bool {
     let marked = rows[k].iter().any(|c| dia_of(c, false).is_some() || c.contains('/'));
     let mut small = 0; let mut n = 0;
     for r in rows.iter().skip(k + 1).take(8) { for &(i, d) in &v { if let Some(x) = r.get(i).and_then(|c| value(c)) { n += 1; let x = if x.nom.is_finite() { x.nom } else { x.hi }; if x < d * 0.5 { small += 1; } } } }
-    n > 0 && (small == n || (marked && rows[k + 1..].iter().take(4).any(|r| r.iter().any(|c| quantity(c).is_some()))))
+    // Alternate rows of rpm and feed: sizes between the two.
+    let named = rows[k + 1..].iter().take(4).filter(|r| r.iter().any(|c| quantity(c).is_some())).count() >= 2 && v.len() >= 4 && small * 3 >= n;
+    n > 0 && (small == n || named || (marked && rows[k + 1..].iter().take(4).any(|r| r.iter().any(|c| quantity(c).is_some()))))
 }
 
 // ---------------------------------------------------------------- PDF tables
@@ -359,7 +372,7 @@ struct Cell { x0: f64, x1: f64, s: String }
 struct Line { y: f64, h: f64, cells: Vec<Cell> }
 
 /// Lines of cells from the text of one page: pieces closer than about a letter's width belong together.
-fn lines_of(items: &[&Item]) -> Vec<Line> {
+fn lines_of(items: &[&Item], apart: bool) -> Vec<Line> {
     let mut v: Vec<&Item> = items.iter().copied().filter(|i| !i.s.trim().is_empty() && i.h > 0.0).collect();
     v.sort_by(|a, b| b.y.total_cmp(&a.y).then(a.x.total_cmp(&b.x)));
     let mut rows: Vec<(f64, f64, Vec<&Item>)> = vec![];
@@ -382,7 +395,7 @@ fn lines_of(items: &[&Item]) -> Vec<Line> {
                 if s.is_empty() { continue; }
                 let (x0, x1) = (it.x + st as f64 * cw, it.x + (st + s.chars().count()) as f64 * cw);
                 match cells.last_mut() {
-                    Some(l) if x0 - l.x1 <= 0.45 * it.h => { if x0 - l.x1 > 0.12 * it.h && !l.s.ends_with(' ') { l.s.push(' '); } l.s.push_str(&s); l.x1 = l.x1.max(x1); }
+                    Some(l) if !apart && x0 - l.x1 <= 0.45 * it.h => { if x0 - l.x1 > 0.12 * it.h && !l.s.ends_with(' ') { l.s.push(' '); } l.s.push_str(&s); l.x1 = l.x1.max(x1); }
                     _ => cells.push(Cell { x0, x1, s }),
                 }
             }
@@ -392,26 +405,31 @@ fn lines_of(items: &[&Item]) -> Vec<Line> {
 }
 
 /// The tables on the pages: runs of lines that share columns of values, with their headings.
-pub fn from_items(items: &[Item]) -> Vec<Grid> {
+pub fn from_items(items: &[Item]) -> Vec<Grid> { tables(items, false) }
+/// The same for pieces that were already told apart on a picture: none are joined again.
+pub fn from_pieces(items: &[Item]) -> Vec<Grid> { tables(items, true) }
+fn tables(items: &[Item], apart: bool) -> Vec<Grid> {
     let mut out = vec![];
     let mut pages: Vec<usize> = items.iter().map(|i| i.page).collect(); pages.sort(); pages.dedup();
     for pg in pages {
         let its: Vec<&Item> = items.iter().filter(|i| i.page == pg).collect();
-        let lines = lines_of(&its); let side = side_labels(&its);
+        let lines = lines_of(&its, apart); let side = side_labels(&its);
         let vals = |l: &Line| l.cells.iter().filter(|c| value(&c.s).is_some()).count();
         let mut k = 0;
         while k < lines.len() {
             if vals(&lines[k]) < 2 { k += 1; continue; }
-            // The body: lines with values, with at most three lines without between them and no large gap.
+            // The body: lines with values, with a few lines without between them and no large gap.
             let mut body = vec![k]; let mut j = k + 1; let mut miss = 0;
             let gap = |a: usize, b: usize| lines[a].y - lines[b].y;
             let mut step = f64::NAN;
             while j < lines.len() {
                 let g = gap(*body.last().unwrap(), j);
                 if g > (if step.is_finite() { 3.2 * step } else { 6.0 * lines[k].h }).max(3.0 * lines[k].h) { break; }
-                if vals(&lines[j]) >= 2 && shares(&lines[*body.last().unwrap()], &lines[j]) { if !step.is_finite() || g > step * 0.5 { step = g; } body.push(j); miss = 0; } else { miss += 1; if miss > 3 { break; } }
+                if vals(&lines[j]) >= 2 && shares(&lines[*body.last().unwrap()], &lines[j]) { if !step.is_finite() || g > step * 0.5 { step = g; } body.push(j); miss = 0; } else { miss += 1; if miss > 8 { break; } }
                 j += 1;
             }
+            // Loose figures in the text above are not the start of the table.
+            if body.len() >= 2 && vals(&lines[k]) * 2 < vals(&lines[body[1]]) { k += 1; continue; }
             let last = *body.last().unwrap();
             if body.len() >= 2 { if let Some(g) = grid(&lines, k, &body, pg, &side) { out.push(g); } } else if let Some(g) = one_row(&lines, k, pg) { out.push(g); }
             k = last + 1;
@@ -448,6 +466,9 @@ fn share_out(items: &[f64], labels: &[f64], skip: f64) -> Option<(Vec<Option<usi
     Some((of, (cost - if left > 0 { skip * left as f64 } else { 0.0 }) / m as f64))
 }
 
+/// Something that can name a row, not a dash or a bit of a rule.
+fn names_it(s: &str) -> bool { value(s).is_none() && s.chars().any(|c| c.is_alphanumeric() || c == '?') }
+
 struct Label { x0: f64, x1: f64, mid: f64, s: String }
 
 /// Labels standing on their side, two lines of one label joined.
@@ -481,14 +502,31 @@ fn place_labels(g: &mut Grid, loose: &[&Line], side: &[Label]) {
     for k in 0..g.xs.len() {
         let filled = g.rows.iter().filter(|r| !r[k].is_empty()).count();
         if g.rows.iter().filter(|r| value(&r[k]).is_some()).count() * 2 > filled { continue; }
+        // Vc, fz, rpm: one for each row, to the row it stands nearest to.
+        let q = |s: &str| s.trim().len() > 1 && quantity(s).is_some();
+        if g.rows.iter().filter(|r| q(&r[k])).count() * 2 >= filled.max(1) && g.rows.iter().any(|r| q(&r[k])) {
+            for c in loose.iter().flat_map(|l| l.cells.iter().map(move |c| (l.y + 0.35 * l.h, c))).filter(|(_, c)| q(&c.s) && c.x0 < g.xs[k].1 && c.x1 > g.xs[k].0) {
+                if let Some(i) = (0..n).find(|&i| (mid[i] - c.0).abs() < 0.45 * step && g.rows[i][k].is_empty()) { g.rows[i][k] = c.1.s.clone(); }
+            }
+            continue;
+        }
         let mut names: Vec<Label> = vec![]; let mut off = false;
         for (i, r) in g.rows.iter().enumerate() { if !r[k].is_empty() { names.push(Label { x0: 0.0, x1: g.ys[i].1, mid: mid[i], s: r[k].clone() }); } }
-        for l in loose { for c in &l.cells { if value(&c.s).is_none() && c.x0 < g.xs[k].1 && c.x1 > g.xs[k].0 && !(0..g.xs.len()).any(|j| j != k && c.x0 < g.xs[j].1 && c.x1 > g.xs[j].0) { off = true; names.push(Label { x0: 0.0, x1: l.h, mid: l.y + 0.35 * l.h, s: c.s.clone() }); } } }
+        let mut late: Vec<(usize, String)> = vec![];
+        for l in loose { for c in &l.cells { if names_it(&c.s) && c.x0 < g.xs[k].1 && c.x1 > g.xs[k].0 && !(0..g.xs.len()).any(|j| j != k && c.x0 < g.xs[j].1 && c.x1 > g.xs[j].0) {
+            let m = l.y + 0.35 * l.h;
+            // Hardly out of line with a row that has no name yet: that row's (a page that is not quite straight).
+            match (0..n).find(|&i| (mid[i] - m).abs() < 0.28 * step && g.rows[i][k].is_empty() && !late.iter().any(|t| t.0 == i)) { Some(i) => { names.push(Label { x0: 0.0, x1: l.h, mid: mid[i], s: c.s.clone() }); late.push((i, c.s.clone())); } None => { off = true; names.push(Label { x0: 0.0, x1: l.h, mid: m, s: c.s.clone() }); } }
+        } } }
+        for (i, t) in late { g.rows[i][k] = t; }
         if names.is_empty() || !(off || g.rows[0][k].is_empty()) { continue; }
         names.sort_by(|a, b| b.mid.total_cmp(&a.mid));
+        // One name for each row: each to its own.
+        let near = |m: f64| (0..n).min_by(|&a, &b| (mid[a] - m).abs().total_cmp(&(mid[b] - m).abs())).unwrap_or(0);
+        if names.len() == n && names.iter().enumerate().all(|(i, l)| near(l.mid) == i) { for (r, l) in g.rows.iter_mut().zip(names) { r[k] = l.s; } continue; }
         // Lines of one name: closer than rows can be.
         let mut one: Vec<(f64, f64, f64, String)> = vec![];
-        for l in names { match one.last_mut() { Some(o) if off && o.1 - l.mid <= 1.45 * l.x1 && o.1 - l.mid < 0.8 * step => { o.1 = l.mid; if !o.3.ends_with('-') { o.3.push(' '); } o.3.push_str(&l.s); } _ => one.push((l.mid, l.mid, l.x1, l.s)) } }
+        for l in names { match one.last_mut() { Some(o) if off && o.1 - l.mid <= 1.3 * l.x1 && o.1 - l.mid < 0.8 * step => { o.1 = l.mid; if !o.3.ends_with('-') { o.3.push(' '); } o.3.push_str(&l.s); } _ => one.push((l.mid, l.mid, l.x1, l.s)) } }
         let at: Vec<f64> = one.iter().map(|o| (o.0 + o.1) / 2.0).collect();
         give(g, k, &mid, step, &at, &one.iter().map(|o| o.3.clone()).collect::<Vec<_>>());
     }
@@ -556,6 +594,13 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
     iv.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut cols: Vec<(f64, f64)> = vec![];
     for (a, b) in iv { match cols.last_mut() { Some(l) if a < l.1 => l.1 = l.1.max(b), _ => cols.push((a, b)) } }
+    // Running text beside the table (the facing page, a column of notes) is not part of it.
+    let h = lines[first].h;
+    let prose = |c: &(f64, f64)| { let v: Vec<&Cell> = body.iter().flat_map(|&i| &lines[i].cells).filter(|x| x.x0 < c.1 && x.x1 > c.0).collect(); !v.is_empty() && v.iter().map(|x| x.s.chars().count()).sum::<usize>() > 20 * v.len() && v.iter().filter(|x| value(&x.s).is_some()).count() * 8 <= v.len() };
+    // Nor is a stray mark between the two.
+    let bare = |c: &(f64, f64)| body.iter().flat_map(|&i| &lines[i].cells).filter(|x| x.x0 < c.1 && x.x1 > c.0).all(|x| !x.s.chars().any(char::is_alphanumeric));
+    while cols.len() > 2 && cols[cols.len() - 1].0 - cols[cols.len() - 2].1 > 2.5 * h && prose(&cols[cols.len() - 1]) { cols.pop(); while cols.len() > 2 && bare(&cols[cols.len() - 1]) { cols.pop(); } }
+    while cols.len() > 2 && cols[1].0 - cols[0].1 > 4.0 * h && prose(&cols[0]) { cols.remove(0); }
     if cols.len() < 2 { return None; }
     // A line closer to the first row than lines of text can be is the upper half of a name beside it.
     let tight = |l: &Line| l.y - lines[first].y < 0.95 * lines[first].h.min(l.h);
@@ -563,7 +608,7 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
     let loose: Vec<&Line> = (0..first).rev().take_while(|&i| tight(&lines[i])).chain((first..lines.len()).take_while(|&i| lines[i].y > end).filter(|i| !body.contains(i))).map(|i| &lines[i]).collect();
     // Names that stand only between the rows have a column of their own.
     let mut more: Vec<(f64, f64, usize)> = vec![];
-    for c in loose.iter().flat_map(|l| &l.cells).filter(|c| value(&c.s).is_none() && !cols.iter().any(|k| c.x0 < k.1 && k.0 < c.x1)) {
+    for c in loose.iter().flat_map(|l| &l.cells).filter(|c| names_it(&c.s) && c.x1 > cols[0].0 - 25.0 * h && c.x0 < cols[cols.len() - 1].1 + 8.0 * h && !cols.iter().any(|k| c.x0 < k.1 && k.0 < c.x1)) {
         match more.iter_mut().find(|m| c.x0 < m.1 && m.0 < c.x1) { Some(m) => { m.0 = m.0.min(c.x0); m.1 = m.1.max(c.x1); m.2 += 1; } None => more.push((c.x0, c.x1, 1)) }
     }
     for m in more { if m.2 >= 2 && !cols.iter().any(|k| m.0 < k.1 && k.0 < m.1) { cols.push((m.0, m.1)); } }
@@ -585,6 +630,9 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label
         if l.y - lines[below].y > 4.0 * l.h.max(lines[below].h) { break; }
         if l.cells.iter().filter(|c| value(&c.s).is_some()).count() >= 3 && !l.cells.iter().any(|c| dia_of(&c.s, false).is_some()) { break; }
         if l.cells.len() == 1 && (l.cells[0].x1 - l.cells[0].x0) > 0.6 * width && l.cells[0].s.len() > 60 { break; }
+        // Text from side to side with hardly a word that names a column: a paragraph above the table.
+        let long = |c: &&Cell| c.x1 - c.x0; let all: f64 = l.cells.iter().filter(|c| c.x1 > cols[0].0 && c.x0 < cols[n - 1].1).map(|c| c.x1 - c.x0).sum();
+        if all > 0.6 * width && l.cells.iter().filter(|c| role_of(&c.s) != Role::Skip || dia_of(&c.s, true).is_some()).map(|c| long(&c)).sum::<f64>() < 0.4 * all && l.cells.iter().map(|c| c.s.chars().filter(|x| x.is_alphabetic()).count()).sum::<usize>() > 45 { break; }
         below = i;
         let mut r = vec![String::new(); n];
         let banded = l.cells.iter().filter(|c| dia_of(&c.s, false).is_some()).count();
@@ -681,6 +729,15 @@ mod tests {
         let (c, inch) = guess(&g); let r = records(&g, &c);
         assert_eq!(inch, Some(true)); assert_eq!(r.len(), 6);
         assert!(r[1].iso == "P" && r[1].dlo == 0.375 && r[1].vc.nom == 310.0 && r[1].fz.nom == 0.0018 && r[5].iso == "M" && r[5].rpm.nom == 1450.0);
+    }
+
+    /// rpm and feed on alternate rows, drills, one label not readable.
+    #[test] fn a_missing_label_does_not_mix_materials() {
+        let g = from_text("Material\t\tDrill diameter 2\t4\t5\nSteel\trpm\t4770\t2390\t1910\n\tfeed\t0.03\t0.06\t0.08\nBrass\t?\t11940\t5970\t4770\n\tfeed\t0.05\t0.09\t0.11\nIron\trpm\t7160\t3580\t2860\n\tfeed\t0.04\t0.08\t0.1\n").unwrap();
+        let (c, _) = guess(&g); let r = records(&g, &c);
+        assert_eq!(r.len(), 9, "{c:?} {g:?}");
+        assert!(r[1].material == "Steel" && r[1].dlo == 4.0 && r[1].rpm.nom == 2390.0 && r[1].fnn.nom == 0.06, "{:?}", r[1]);
+        assert!(r[4].material == "Brass" && !r[4].rpm.is_some() && r[4].fnn.nom == 0.09); assert!(r[7].material == "Iron" && r[7].rpm.nom == 3580.0);
     }
 
     fn put(v: &mut Vec<Item>, x: f64, y: f64, s: &str) { v.push(Item { page: 1, x, y, w: s.chars().count() as f64 * 4.0, h: 8.0, s: s.into() }); }

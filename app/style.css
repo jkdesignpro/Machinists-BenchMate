@@ -538,6 +538,13 @@ a.weart svg{display:block;width:100%;height:auto}
 .mdt tr.off td{opacity:.45}
 .mdd{display:flex;align-items:center;gap:4px;margin:3px 0;font-size:12px}
 .mdd input{width:44px;font-family:var(--mono);padding:2px 4px}
+input.mdc{font-family:var(--mono);font-size:12px;padding:2px 4px;border-color:transparent;background:transparent}
+input.mdc:focus,input.mdc.cur{border-color:var(--accent);background:var(--panel)}
+input.mdc.doubt{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.scp{margin-top:10px;margin-bottom:8px;border:1px solid var(--line);position:sticky;top:0;z-index:3;background:var(--panel)}
+.sch{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:6px 8px;font-size:13px}
+.scb{display:flex;flex-wrap:wrap;gap:6px}
+#sccv{display:block;max-width:100%}
 .mdl{margin:4px 0 8px;padding-left:18px}
 .mdl li{margin:2px 0}
 .mdbox{max-width:none;margin-top:10px}
