@@ -36,7 +36,7 @@ The owner asked for all 18 ideas from the review "what is missing, new ideas and
 | 1 | Thread identifier (`threadid`) | 0 (0.2.0) | built |
 | 2 | Limits and middle of a tolerance (`tolmid`) | 0 (0.2.0) | built |
 | 3 | Wear offset adjustment (`offsetadj`) | 0 (0.2.0) | built |
-| 4 | Worked example panel: a published example beside BenchMate's answer | 0 (0.2.0) | built; 39 tools have worked examples or table checks (0.9.0), all run together on the Verification page (`verify`) |
+| 4 | Worked example panel: a published example beside BenchMate's answer | 0 (0.2.0) | built; 104 tools have worked examples or table checks (0.11.0), all run together on the Verification page (`verify`) |
 | 5 | Print a page and copy a link with the numbers | 0 (0.2.0) | built |
 | 6 | G-code tidy tools (renumber, strip, convert) | 2 (0.4.0) | built, in the G-code editor and simulator (`gsim`) |
 | 7 | Text engraving with the Hershey fonts (`engrave`) | 2 (0.4.0) | built |
@@ -49,7 +49,7 @@ The owner asked for all 18 ideas from the review "what is missing, new ideas and
 | 14 | Thread gauge limits (`threadgauge`) | 3 (0.5.0) | built for Unified threads; ISO metric gauges (ISO 1502) not included, no public table found |
 | 15 | Rotary axis helper (`rotpoint`, `rotfeed`) | 2 (0.4.0) | built |
 | 16 | Job time and quote | 5 (0.9.0) | built (`jobquote`; cycle time from the G-code simulator) |
-| 17 | Vendor data import and cut log | 5 (0.9.0, 0.10.0) | built (`cutlog`; `makerdata`: PDF, Fusion library, CSV, pasted table; both used by the advisors through `app/ownnumbers.js`) |
+| 17 | Vendor data import and cut log | 5 (0.9.0 to 0.11.0) | built (`cutlog`; `makerdata`: PDF, scanned PDF, photo, Fusion library, CSV, pasted table; both used by the advisors through `app/ownnumbers.js`) |
 | 18 | Wire EDM (`wireedm` page: `edmoffset`, `edmtaper`, `edmtime`) | 3 (0.5.0) | built (kerf, offsets, corner radius, taper, cut time from the rate; no rate tables) |
 
 Built in 0.3.0 so far (branch `claude/advisor`): the cutting-force tools and the milling, turning, drilling and reaming advisors with locks and limit cards. The boring bar and slitting saw pages now take their material data from the advisor. The stability chart with a draggable speed marker is in the milling advisor. The tapping advisor gives a speed and the feed that goes with it. Plunge roughing is its own page with three publishers' rules side by side. The milling and turning advisors open the tool life page with their speed (Taylor exponents stay the user's own figures: no open table was found). The deflection checks take an optional holder and spindle stiffness (typed, or from a push test). The turning advisor holds its suggestions inside the insert's chip breaker range when you give it one.

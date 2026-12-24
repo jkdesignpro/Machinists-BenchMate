@@ -783,7 +783,7 @@ function mountTool(host, t, opts) {
     // A field that does not apply stays where it is, greyed out and locked, so the other boxes never move.
     fields.forEach(f => { if (f.when) { let on = true; try { on = !!f.when(v); } catch (e) {} const e = els[f.id]; e.lab.classList.toggle('na', !on); e.inp.disabled = !on; e.lab.title = on ? '' : 'Not used with the choices made above'; } });
     // Required boxes: a box with a starting value must hold a number.
-    fields.forEach(f => { const need = f.def !== '' && !f.options && !pairOf(f.id); els[f.id].lab.classList.toggle('bad', need && !isFinite(v[f.id])); });
+    fields.forEach(f => { const need = f.def !== '' && !f.options && !pairOf(f.id) && !/blank =|optional/i.test(f.label); els[f.id].lab.classList.toggle('bad', need && !isFinite(v[f.id])); });
     let rows = [];
     try { rows = t.calc(vc, state.W, sys); } catch (e) { rows = []; }
     rows = rows.filter(r => typeof r.value === 'string' || isFinite(r.value));
@@ -1053,7 +1053,7 @@ async function boot() {
   const resp = await fetch('benchmate.wasm');
   const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
   state.W = instance.exports;
-  $('#ver').textContent = 'v0.10.0';
+  $('#ver').textContent = 'v0.11.0';
   refreshMachineSelect();
   $('#machine').onchange = e => { Profiles.setActive(e.target.value); renderMain(); };
   $$('#mode button').forEach(b => b.onclick = () => setMode(b.dataset.m));

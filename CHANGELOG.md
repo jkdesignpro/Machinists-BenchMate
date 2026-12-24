@@ -4,6 +4,20 @@ All notable changes to Machinists BenchMate. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+Scanned pages, and many more published checks.
+
+### Added
+- **Tool maker data from scanned PDFs and photos** (Reference > Shop): pick a scanned data sheet or take a picture of the page. BenchMate sets the page straight, reads every cell twice, repairs the usual slips (a lost decimal point, a zero read as the diameter sign) and shows the table beside the picture. Every number it is not certain of is marked, so you check those and not the whole page. It all runs on your device: nothing is uploaded. The reader loads the first time you use it. Handwriting, very small print and badly creased pages are not read well.
+- **Catalogue tables that failed before**: headings on two lines or on their side, a title above the table, materials beside a row of sizes, group headings over several columns, rows of speeds and feeds with the material in the middle.
+- **Remembered columns**: correct the columns of a maker's table once, and the next page with the same headings is set the same way. BenchMate says so when it does.
+- **Published checks on 47 more tools**, and more on some that had them: ACME, trapezoidal, buttress, Whitworth, UNJ, miniature and pipe threads, helical inserts, thread gauges, tap drills and tap limits, plating, press fits, inch fits, dovetails, taper over rollers, indexing, tolerance stacks, bonus tolerance and fasteners, capability, control charts, gauge R&R, sampling, temperature, bearings, O-rings, knurling, insert codes, wire gauges, units, areas and tanks, chip thinning, ball end mills, arc and helical feeds, boring bars, beams, shafts and coolant. The Verification page now runs 881 values on 104 tools; 874 agree and the seven others are explained on their line.
+
+### Fixed
+- **Tool maker data: a feed per revolution under a group heading was taken as a feed per tooth.** If you imported a drill or turning table in 0.10.0 with "Feed" above several columns, look at the feed unit on those records.
+- A label that could not be read no longer mixes the materials above and below it.
+- A field that may be left blank (such as the point load on a beam) is no longer marked red when it is blank.
+
 ## [0.10.0] - 2026-12-24
 Your drawings, your tool makers' data and your own cuts.
 
