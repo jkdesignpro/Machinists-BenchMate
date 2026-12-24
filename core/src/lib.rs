@@ -630,6 +630,7 @@ pub mod gsim;
 pub mod gtidy;
 pub mod sketch;
 pub mod dxf;
+pub mod turnprofile;
 pub mod cad;
 pub mod tooling;
 pub mod insert;

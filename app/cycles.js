@@ -64,7 +64,9 @@ function cyScreen(el, id, defs, fields, build, extra, opts) {
   const s = cyState(id, defs);
   const secs = opts && opts.sections;
   const shown = f => !f.show || f.show(s);
+  let busy = false; // a box that is replaced while it has the cursor still fires its change event
   const draw = () => {
+    busy = true;
     if (secs) {
       const open = CYSEC[id] || (CYSEC[id] = {});
       el.innerHTML = (opts.top ? opts.top(s) : '') + secs.map(sec => {
@@ -74,9 +76,10 @@ function cyScreen(el, id, defs, fields, build, extra, opts) {
       }).join('') + '<div id="cyx"></div><div id="cyout"></div>';
       el.querySelectorAll('details.cysec').forEach(d => d.addEventListener('toggle', () => { open[d.dataset.sec] = d.open; }));
     } else el.innerHTML = (opts && opts.top ? opts.top(s) : '') + '<div class="grid">' + fields.filter(shown).map(f => cyField(f, s)).join('') + '</div><div id="cyx"></div><div id="cyout"></div>';
+    busy = false;
     el.querySelectorAll('[data-k]').forEach(i => {
       i.oninput = i.onchange = () => {
-        if (s[i.dataset.k] === i.value) return;
+        if (busy || !i.isConnected || s[i.dataset.k] === i.value) return;
         s[i.dataset.k] = i.value;
         const f = fields.find(x => x.k === i.dataset.k);
         if (f && f.on) f.on(s, cyInch());
@@ -601,5 +604,6 @@ function renderG71Cycle(el) {
     });
     if (v.length < 4) throw new Error('Profile: enter at least two points, a diameter and a Z on each line.');
     return { cycle: CYC.G71, lathe: true, params: [...cyHead(s, !cyInch()), +s.internal, snum(s.stock), snum(s.doc), snum(s.ret) || 0, snum(s.u) || 0, snum(s.w) || 0, snum(s.fr), snum(s.ff), snum(s.cl), snum(s.ns), ...spParams(s), v.length / 2, ...v, ...seg] };
-  }, (s, res) => res.ok ? '<div class="res" style="margin-bottom:10px">' + stable('Roughing model', [['Roughing levels', String(res.table.length), '']]) + '</div>' : '');
+  }, (s, res) => res.ok ? '<div class="res" style="margin-bottom:10px">' + stable('Roughing model', [['Roughing levels', String(res.table.length), '']]) + '</div>' : '',
+  { top: tpHtml, wire: tpWire, after: (e, s) => { const r = e.querySelector('#tprep'); if (r) r.innerHTML = tpReport(s); } });
 }

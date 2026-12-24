@@ -948,11 +948,16 @@ pub fn gen_g71(j: &G71Job) -> Program {
     // Arcs are checked point by point along the curve, so a bulge that runs back is found too.
     let dense_d = match g71_dense(&j.profile.iter().map(|(x, z)| (x / 2.0, *z)).collect::<Vec<_>>(), &j.segs) {
         Ok(v) => v.iter().map(|(r, z)| (2.0 * r, *z)).collect::<Vec<_>>(), Err(e) => return Program::err(&e) };
-    for w in dense_d.windows(2) {
-        let ((x0, z0), (x1, z1)) = (w[0], w[1]);
-        if z1 > z0 + 1e-12 { return Program::err("Profile Z must not go back toward the front (G71 type I)."); }
-        if od && x1 < x0 - 1e-12 { return Program::err("Outside profile: diameters must not get smaller toward the chuck (no undercuts in G71 type I)."); }
-        if !od && x1 > x0 + 1e-12 { return Program::err("Inside profile: diameters must not get larger toward the chuck."); }
+    // Measured against the furthest point so far, with less than the control's own step (0.001 mm,
+    // 0.0001 in) allowed: the ends and radius of an arc are typed rounded, so its curve can turn
+    // back by a hair where it meets a straight.
+    let hair = if j.metric { 5e-4 } else { 5e-5 };
+    let (mut xm, mut zm) = dense_d[0];
+    for &(x, z) in dense_d.iter().skip(1) {
+        if z > zm + hair { return Program::err("Profile Z must not go back toward the front (G71 type I)."); }
+        if od && x < xm - hair { return Program::err("Outside profile: diameters must not get smaller toward the chuck (no undercuts in G71 type I)."); }
+        if !od && x > xm + hair { return Program::err("Inside profile: diameters must not get larger toward the chuck."); }
+        zm = zm.min(z); xm = if od { xm.max(x) } else { xm.min(x) };
     }
     let first = j.profile[0];
     let last = *j.profile.last().unwrap();

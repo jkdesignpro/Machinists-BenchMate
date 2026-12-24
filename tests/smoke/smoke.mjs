@@ -3085,6 +3085,21 @@ where = 'arrange-settings-arcs-080';
   await ta.fill('20 0\n24 -2\n24 -13\n24 -17 G02 R2\n40 -17\n40 -40'); await ta.dispatchEvent('input'); await page.waitForTimeout(300);
   t = await page.$eval('#main', e => e.innerText);
   if (/N103 G02/.test(t)) problems.push(`[${where}] a half-circle undercut in G71 should be refused`);
+  // The profile read from a drawing (fixtures written by ezdxf, not by BenchMate): a full view of a shaft with
+  // fillets, a groove, a cross hole and hidden lines, then the bore of a sectioned bushing with a recess.
+  const tpv = async () => ({ p: await page.$eval('#main textarea', e => e.value.replace(/\n/g, '|')), r: await page.$eval('#tprep', e => e.innerText) });
+  await page.setInputFiles('#tpf', new URL('./fixtures/shaft.dxf', import.meta.url).pathname); await page.waitForTimeout(400);
+  let tp = await tpv();
+  if (tp.p !== '17 0|20 -1.5|20 -28|24 -30 G02 R2|27 -30|30 -31.5 G03 R1.5|30 -45|42 -60|42 -80' || !/Recess from Z-16\.000 to Z-18\.500, diameter 18\.000 mm/.test(tp.r)) problems.push(`[${where}] G71 profile from a DXF: ${tp.p} ${tp.r}`);
+  if (!/G03 X30\.0 Z-31\.5 R1\.5/.test(await page.$eval('#main', e => e.innerText))) problems.push(`[${where}] the DXF profile should reach the program`);
+  await page.selectOption('#main [data-k="internal"]', '1'); await page.waitForTimeout(200);
+  await page.setInputFiles('#tpf', new URL('./fixtures/bushing-inch.dxf', import.meta.url).pathname); await page.waitForTimeout(300);
+  await page.selectOption('#main [data-tp="inch"]', '1'); await page.waitForTimeout(150); await page.selectOption('#main [data-tp="front"]', '1'); await page.waitForTimeout(200);
+  tp = await tpv();
+  if (tp.p !== '40.64 0|38.1 -1.27|38.1 -15.24|25.4 -15.24|25.4 -50.8' || !/Recess from Z-31\.750 to Z-35\.560/.test(tp.r)) problems.push(`[${where}] G71 bore from an inch DXF: ${tp.p} ${tp.r}`);
+  await page.setInputFiles('#tpf', { name: 'x.dxf', mimeType: 'text/plain', buffer: Buffer.from('not a drawing\nat all\n') }); await page.waitForTimeout(200);
+  if (!/does not look like|not a group code/.test((await tpv()).r)) problems.push(`[${where}] a stranger file should be refused on the G71 page`);
+  await page.evaluate(() => { TPU.loaded = false; TPU.err = ''; }); await page.selectOption('#main [data-k="internal"]', '0');
   if (u0 !== 'mm') await page.click(`#units button[data-u="${u0}"]`);
   // Sketcher: the lines-to-arcs button is there and says when nothing fits.
   await open('sketch', 300);

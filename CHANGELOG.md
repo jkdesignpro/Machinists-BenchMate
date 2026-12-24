@@ -4,6 +4,12 @@ All notable changes to Machinists BenchMate. Versions follow semver.
 
 ## [Unreleased]
 
+### Added
+- **G71 / G70 from a drawing**: open a DXF of the part (or use the 2D sketcher's drawing) and the roughing profile is written for you, outside or bore. Half view, full view or section; the centreline, the front face and the units are found or picked; fillets and radii stay arcs (G02 and G03 with R). Grooves and undercuts, which G71 type I cannot cut, are passed over and listed with their Z and depth. The profile is exact: it is checked against a brute-force outline on 300 random parts.
+
+### Changed
+- G71 / G70: a rounded arc end that turns the curve back by less than the control's own step (0.001 mm, 0.0001 in) is no longer refused as an undercut.
+
 ## [0.9.0] - 2026-12-24
 Proof, phones and shop records.
 

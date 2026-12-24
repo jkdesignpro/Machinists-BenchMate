@@ -1205,3 +1205,51 @@ f1!(tap_time_min, c::tap_time_min, depth, pitch, rpm);
 #[no_mangle] pub extern "C" fn advise_bore(l: f64, d: f64, di: f64, e_gpa: f64, kc: f64, fnr: f64, ap: f64, ap_locked: f64, f_known: f64, defl_limit: f64, ld_guide: f64, which: f64) -> f64 { pick(c::advise_bore(l, d, di, e_gpa, kc, fnr, ap, ap_locked, f_known, defl_limit, ld_guide), which) }
 /// Drilling advice with the spindle check: which as in `advise_drill`.
 #[no_mangle] pub extern "C" fn advise_drill(vc: f64, d: f64, fnr: f64, point: f64, kc11: f64, mc: f64, feed_locked: f64, n_max: f64, vf_max: f64, p_max: f64, t_max: f64, eta: f64, which: f64) -> f64 { pick(c::advise_drill(vc, d, fnr, point, kc11, mc, feed_locked, n_max, vf_max, p_max, t_max, eta), which) }
+
+// ---------------------------------------------------------------------------
+// Turning profile from a drawing (core::turnprofile). The DXF text comes in through `gsim_in`.
+static mut TP: Option<c::sketch::Sketch> = None;
+/// Read a DXF file (len > 0) or take the sketcher's drawing (len 0). Returns the text length:
+/// `E` and a message, or `U` and mm or inch, `R` report lines and `L` index, entities, layer name.
+#[no_mangle] pub extern "C" fn tp_open(len: f64, default_inch: f64) -> f64 {
+    let mut s = c::sketch::Sketch::new(default_inch != 0.0);
+    let mut out = String::new();
+    if len > 0.0 {
+        match s.import_dxf(&gt_src(len), default_inch != 0.0) { Ok(r) => for l in r { out += &format!("R\t{}\n", l); }, Err(e) => return set_text(format!("E\t{}", e)) }
+    } else {
+        s.doc = sk().doc.clone(); s.inch = sk().inch;
+        if s.doc.items.is_empty() { return set_text("E\tThe sketcher is empty".into()); }
+    }
+    out += if s.inch { "U\tinch\n" } else { "U\tmm\n" };
+    for (i, l) in s.doc.layers.iter().enumerate() { let n = s.doc.items.iter().filter(|x| x.layer == i).count(); if n > 0 { out += &format!("L\t{}\t{}\t{}\n", i, n, l.0); } }
+    unsafe { *core::ptr::addr_of_mut!(TP) = Some(s); }
+    set_text(out)
+}
+/// The profile of the drawing read by `tp_open`. `layer` below 0 = all; `front` 0 right end, 1 left
+/// end, 2 the drawing's X0; `centre`, `stop`, `prebore` NaN when not given; `inch` 1 for a program in
+/// inches; `file_inch` 1 or 0 for the drawing; `fit` tolerance for turning short lines into arcs, 0 = off.
+/// Returns the text length: `E` and a message, or `C` centre Y and how it was found, `N` notes,
+/// `B` z, z, diameter of each recess passed over, and `P` profile lines.
+#[no_mangle] pub extern "C" fn tp_profile(layer: f64, bore: f64, front: f64, centre: f64, stop: f64, bridge: f64, inch: f64, file_inch: f64, prebore: f64, fit: f64) -> f64 {
+    use c::turnprofile as tp;
+    // SAFETY: single-threaded wasm; only reached through these two wrappers.
+    let Some(mut s) = (unsafe { (*core::ptr::addr_of!(TP)).clone() }) else { return set_text("E\tOpen a drawing first".into()) };
+    let (inch, file_inch) = (inch != 0.0, file_inch != 0.0);
+    let scale = if file_inch == inch { 1.0 } else if file_inch { 25.4 } else { 1.0 / 25.4 };
+    let opt = |v: f64| if v.is_finite() { Some(v) } else { None };
+    let mut out = String::new();
+    if fit > 0.0 { let (n, a, b) = s.fit_arcs(fit / scale); if n > 0 { out += &format!("N\tShort lines turned into arcs: {} segments became {}\n", a, b); } }
+    let o = tp::Opts { layer: if layer >= 0.0 { Some(layer as usize) } else { None }, bore: bore != 0.0,
+        front: if front == 1.0 { tp::Front::Left } else if front == 2.0 { tp::Front::DrawingZero } else { tp::Front::Right },
+        centre: opt(centre), stop: opt(stop), bridge: bridge != 0.0, scale, prebore: opt(prebore) };
+    match tp::profile(&s.doc, &o) {
+        Err(e) => set_text(format!("E\t{}", e)),
+        Ok(r) => {
+            out += &format!("C\t{}\t{}\n", r.centre, r.centre_how);
+            for n in &r.notes { out += &format!("N\t{}\n", n); }
+            for b in &r.bridged { out += &format!("B\t{}\t{}\t{}\n", b.0, b.1, b.2); }
+            for l in tp::to_text(&r.pts, if inch { 5 } else { 4 }).lines() { out += &format!("P\t{}\n", l); }
+            set_text(out)
+        }
+    }
+}
