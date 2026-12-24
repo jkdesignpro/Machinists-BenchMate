@@ -1253,3 +1253,65 @@ static mut TP: Option<c::sketch::Sketch> = None;
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Tool makers' tables (core::tooldata). Text comes in through `gsim_in`.
+static mut TD: Vec<c::tooldata::Grid> = Vec::new();
+fn td_clean(s: &str) -> String { s.replace(['\t', '\n', '\r'], " ") }
+/// Find tables. `kind` 0: a typed, pasted or CSV table; 1: text of PDF pages, one piece on a line as
+/// page, x, y, width, height, text (tabs between). Returns the text length. For each table a line
+/// `G` page, 1 inch / 0 mm / -1 not clear; then `C` role, diameter from, to, heading for each column;
+/// then `R` and the cells of each row.
+#[no_mangle] pub extern "C" fn td_find(len: f64, kind: f64) -> f64 {
+    use c::tooldata as td;
+    let src = gt_src(len);
+    let grids: Vec<td::Grid> = if kind == 1.0 {
+        let items: Vec<td::Item> = src.lines().filter_map(|l| { let mut f = l.splitn(6, '\t'); let page = f.next()?.parse().ok()?; let mut n = || f.next()?.parse::<f64>().ok().filter(|v| v.is_finite()); let (x, y, w, h) = (n()?, n()?, n()?, n()?); Some(td::Item { page, x, y, w, h, s: f.next()?.to_string() }) }).collect();
+        td::from_items(&items)
+    } else { td::from_text(&src).into_iter().collect() };
+    let mut out = String::new();
+    for g in &grids {
+        let (cols, inch) = td::guess(g);
+        out += &format!("G\t{}\t{}\n", g.page, match inch { Some(true) => 1, Some(false) => 0, None => -1 });
+        for (i, c) in cols.iter().enumerate() { out += &format!("C\t{}\t{}\t{}\t{}\n", td::role_name(c.role), c.dlo, c.dhi, td_clean(g.head.get(i).map(|s| s.as_str()).unwrap_or(""))); }
+        for r in &g.rows { out += "R"; for x in r { out.push('\t'); out += &td_clean(x); } out.push('\n'); }
+    }
+    unsafe { *core::ptr::addr_of_mut!(TD) = grids; }
+    set_text(out)
+}
+/// Put other rows in table `i` (lines of cells with tabs between): the page does this to leave rows out.
+#[no_mangle] pub extern "C" fn td_rows(i: f64, len: f64) -> f64 {
+    let rows: Vec<Vec<String>> = gt_src(len).lines().map(|l| l.split('\t').map(|s| s.to_string()).collect()).collect();
+    // SAFETY: single-threaded wasm; only reached through these wrappers.
+    match unsafe { (&mut *core::ptr::addr_of_mut!(TD)).get_mut(if i >= 0.0 { i as usize } else { usize::MAX }) } { Some(g) => { g.rows = rows; g.rows.len() as f64 } None => -1.0 }
+}
+/// The records of table `i` with the columns as the user set them (one line each: role, diameter from, to).
+/// Returns the text length; one record on a line: material, ISO group, part, diameter from, to, teeth,
+/// then nominal, low and high of cutting speed, feed per tooth, feed per rev, rpm and feed per minute,
+/// then ap, ae, shank, flute length, overall length, corner radius. NaN = not given.
+#[no_mangle] pub extern "C" fn td_records(i: f64, len: f64) -> f64 {
+    use c::tooldata as td;
+    let src = gt_src(len);
+    let cols: Vec<td::Col> = src.lines().map(|l| { let f: Vec<&str> = l.split('\t').collect(); let n = |k: usize| f.get(k).and_then(|s| s.parse::<f64>().ok()).unwrap_or(f64::NAN); td::Col { role: td::role_from(f.first().unwrap_or(&"skip")), dlo: n(1), dhi: n(2) } }).collect();
+    // SAFETY: single-threaded wasm; only reached through these wrappers.
+    let Some(g) = (unsafe { (&*core::ptr::addr_of!(TD)).get(if i >= 0.0 { i as usize } else { usize::MAX }) }) else { return set_text(String::new()) };
+    let mut out = String::new();
+    for r in td::records(g, &cols) {
+        out += &format!("{}\t{}\t{}\t{}\t{}\t{}", td_clean(&r.material), r.iso, td_clean(&r.part), r.dlo, r.dhi, r.teeth);
+        for v in [r.vc, r.fz, r.fnn, r.rpm, r.vf] { out += &format!("\t{}\t{}\t{}", v.nom, v.lo, v.hi); }
+        out += &format!("\t{}\t{}\t{}\t{}\t{}\t{}\n", td_clean(&r.ap), td_clean(&r.ae), r.shank, r.lcf, r.oal, r.cr);
+    }
+    set_text(out)
+}
+/// ISO 513 workpiece group of a material name (text through `gsim_in`), as text; empty when unclear.
+#[no_mangle] pub extern "C" fn td_iso(len: f64) -> f64 { set_text(c::tooldata::iso_of(&gt_src(len)).to_string()) }
+
+// ---------- Your own cuts against the table (core/src/learn.rs) ----------
+static mut LRN: Vec<(f64, f64)> = Vec::new();
+#[no_mangle] pub extern "C" fn lrn_clear() -> f64 { unsafe { (&mut *core::ptr::addr_of_mut!(LRN)).clear() } 0.0 }
+/// Add one good cut: used / table, and what it counts for.
+#[no_mangle] pub extern "C" fn lrn_add(ratio: f64, weight: f64) -> f64 { let v = unsafe { &mut *core::ptr::addr_of_mut!(LRN) }; v.push((ratio, weight)); v.len() as f64 }
+/// 0 the correction, 1 the total weight of the cuts behind it.
+#[no_mangle] pub extern "C" fn lrn_get(which: f64) -> f64 { let r = c::learn::correction(unsafe { &*core::ptr::addr_of!(LRN) }); if which == 1.0 { r.1 } else { r.0 } }
+#[no_mangle] pub extern "C" fn lrn_weight(d: f64, d_log: f64, same_machine: f64, usable_only: f64) -> f64 { c::learn::weight(d, d_log, same_machine > 0.0, usable_only > 0.0) }
+#[no_mangle] pub extern "C" fn lrn_near_failure(v: f64, f: f64, v_bad: f64, f_bad: f64) -> f64 { if c::learn::near_failure(v, f, v_bad, f_bad) { 1.0 } else { 0.0 } }

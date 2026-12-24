@@ -819,6 +819,7 @@ function mountTool(host, t, opts) {
       let fill = null; try { fill = t.widget(v, state.W, sys, rows); } catch (e) { fill = null; }
       if (fill) { const box = document.createElement('div'); box.className = 'rwidget'; res.appendChild(box); try { fill(box); } catch (e) { box.remove(); } }
     }
+    if (!mini && rows.length && typeof ownMount === 'function') { try { ownMount(res, t.id, v, sys); } catch (e) { console.error(e); } }
     // A tool may add a table under its results (t.table): { head, rows, dp, copies: [[label, text]] }.
     if (!mini && t.table) {
       let tb = null; try { tb = rows.length ? t.table(v, state.W, sys, dpAdj) : null; } catch (e) { tb = null; }

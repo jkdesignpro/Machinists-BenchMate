@@ -6,6 +6,9 @@ All notable changes to Machinists BenchMate. Versions follow semver.
 
 ### Added
 - **G71 / G70 from a drawing**: open a DXF of the part (or use the 2D sketcher's drawing) and the roughing profile is written for you, outside or bore. Half view, full view or section; the centreline, the front face and the units are found or picked; fillets and radii stay arcs (G02 and G03 with R). Grooves and undercuts, which G71 type I cannot cut, are passed over and listed with their Z and depth. The profile is exact: it is checked against a brute-force outline on 300 random parts.
+- **Tool maker data** (Reference > Shop): read speeds, feeds and tools from a maker's PDF data sheet, a Fusion tool library (`.tools` or `.json`), a CSV file or a table you paste. BenchMate finds the tables, works out what each column is (English, German and common French, Italian and Spanish headings), and shows them so you can correct a column, a diameter band or the units before you save. Tools can be added to the tool library. Every record keeps its maker, document, page and date. All of it stays on your device. A scanned PDF (pictures of pages) cannot be read.
+- **Your own numbers in the milling, turning, drilling and reaming advisors**: the cuts in your cut log and the maker data that fit the job, with *Use* buttons. Cuts that worked are averaged with the published table, which counts as two cuts; the panel lists each cut, what it counts for and why. A cut logged as not working gives a warning when the numbers on the page are as fast. Nothing changes until you press a button, and *Back to the table* undoes it.
+- **Cut log**: has the tool material (a cut without it is listed, but not averaged), and the drilling and reaming advisors have *Log this cut* too.
 
 ### Changed
 - G71 / G70: a rounded arc end that turns the curve back by less than the control's own step (0.001 mm, 0.0001 in) is no longer refused as an undercut.

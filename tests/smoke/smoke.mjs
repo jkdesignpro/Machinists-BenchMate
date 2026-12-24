@@ -152,7 +152,7 @@ await mode('advanced');
 // own figure, or be on this list of screens with nothing to draw: reference tables, converters,
 // managers, and three that draw a small figure of their own once something is picked.
 where = 'drawings';
-const NO_DRAWING = new Set(['verify', 'jobquote', 'cutlog', 'vibcheck', 'drillchart', 'gritconv', 'prefnum', 'gmcodes', 'macroref', 'abbrev', 'units', 'symbols', 'gauges', 'calc', 'formulas',
+const NO_DRAWING = new Set(['verify', 'jobquote', 'cutlog', 'makerdata', 'vibcheck', 'drillchart', 'gritconv', 'prefnum', 'gmcodes', 'macroref', 'abbrev', 'units', 'symbols', 'gauges', 'calc', 'formulas',
   'machines', 'toollib', 'setupsheet', 'materials', 'tempercolours', 'heattreat', 'plastics', 'metalid',
   'gsim', 'sketch', 'insertcode', 'gdtfcf', 'boltgrade', 'holdertorque', 'glossary', 'millstrat']);
 await units('inch');
@@ -3528,6 +3528,61 @@ else {
   if (!/No entry matches/.test(await page.$eval('#cllist', e => e.innerText))) problems.push(`[${where}] search does not filter`);
 }
 await page.evaluate(() => { localStorage.removeItem('bm.cutlog'); CLMEM.q = ''; CLMEM.form = null; });
+
+where = 'maker data';
+{
+  // Fixtures are made up for this test (Example Tools), not any maker's numbers.
+  const fx = f => new URL('./fixtures/' + f, import.meta.url).pathname, main = () => page.$eval('#main', e => e.innerText.replace(/\s+/g, ' '));
+  await page.evaluate(() => { localStorage.removeItem('bm.makerdata'); localStorage.removeItem('bm.tools'); localStorage.removeItem('bm.cutlog'); });
+  await units('mm'); await open('makerdata', 100);
+  await page.setInputFiles('#mdf', fx('maker-sheet.pdf'));
+  await page.waitForFunction(() => MD.view || MD.err, null, { timeout: 20000 }); await page.waitForTimeout(100);
+  const roles = await page.$$eval('#main [data-c]', a => a.map(x => x.value).join());
+  if (roles !== 'iso,material,vc,fn,vc,fn') problems.push(`[${where}] columns of the PDF: ${roles} ${(await main()).slice(0, 400)}`);
+  let recs = await page.evaluate(() => mdRecords());
+  const r3 = recs[3] || {};
+  if (recs.length !== 8 || r3.mat !== 'Alloy steel' || r3.iso !== 'P' || r3.dlo !== 6.1 || r3.dhi !== 12 || String(r3.vc) !== '77,57,97' || String(r3.fn) !== '0.17,0.09,0.25') problems.push(`[${where}] records of the PDF: ${recs.length} ${JSON.stringify(r3)}`);
+  await page.click('#main [data-r="0"]');
+  recs = await page.evaluate(() => mdRecords());
+  if (recs.length !== 6 || recs[0].mat !== 'Alloy steel' || recs[0].iso !== 'P') problems.push(`[${where}] a row left out should keep the group of the next: ${JSON.stringify(recs[0])}`);
+  await page.click('#main [data-r="0"]');
+  await page.click('#mdsavec'); if (await page.evaluate(() => mdAll().length)) problems.push(`[${where}] saving without a maker should be refused`);
+  await page.fill('[data-m="maker"]', 'Example Tools'); await page.click('#mdsavec'); await page.waitForTimeout(80);
+  await page.click('#mdsavec'); await page.waitForTimeout(80);
+  if (await page.evaluate(() => mdAll().length) !== 8) problems.push(`[${where}] the same page saved twice should stay at 8 records`);
+  await page.setInputFiles('#mdf', fx('maker-library.tools'));
+  await page.waitForFunction(() => MD.view === 'fusion' || MD.err, null, { timeout: 5000 }); await page.waitForTimeout(80);
+  await page.click('#mdaddt'); await page.click('#mdaddc'); await page.waitForTimeout(80);
+  const lib = await page.evaluate(() => ({ t: ToolLib.all().map(t => [t.name, t.type, t.units, t.dia, t.flutes, t.cr, t.material, t.tno].join('/')).join('|'), n: mdAll().length }));
+  if (lib.t !== 'EX300 10 mm/End mill/mm/10/3//Solid carbide/T1|EX301 1/4 in/Ball end mill/in/0.25/2/0.125/Solid carbide/T2' || lib.n !== 11) problems.push(`[${where}] Fusion library: ${JSON.stringify(lib)}`);
+  await page.evaluate(() => { document.querySelector('#mdpaste').open = true; });
+  await page.fill('#mdtxt', 'Material\tDia (in)\tSFM\tIPT\nBrass\t1/4\t410\t0.002\nBrass\t1/2\t410\t0.004'); await page.click('#mdread'); await page.waitForTimeout(80);
+  recs = await page.evaluate(() => mdRecords());
+  if (recs.length !== 2 || recs[0].sys !== 'inch' || recs[0].dhi !== 0.25 || recs[0].vc[0] !== 410 || recs[1].fz[0] !== 0.004) problems.push(`[${where}] pasted table: ${JSON.stringify(recs)}`);
+
+  where = 'own numbers';
+  await page.evaluate(() => sendTo('advdrill', { mat: 15, d: 10, tm: 2, vown: '', f: '' })); await page.waitForTimeout(200);
+  let own = await page.$eval('.own', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  if (!/Example Tools/i.test(own) || !/6\.1 to 12 mm, 161 \(101 to 221\) m\/min, 0\.27/.test(own) || /cut log:/i.test(own)) problems.push(`[${where}] drilling aluminium at 10 mm should show the maker's row: "${own.slice(0, 300)}"`);
+  await page.click('.own [data-ownm="0"]'); await page.waitForTimeout(150);
+  const dv = await page.evaluate(() => state.vals['advdrill:mm']); if (+dv.vown !== 161 || +dv.f !== 0.27) problems.push(`[${where}] "Use" should fill in 161 and 0.27: ${JSON.stringify(dv)}`);
+  // One good cut at 1.331 x the table's speed on the same machine and size moves the speed by 1.1 (see core/src/learn.rs).
+  await page.evaluate(() => {
+    sendTo('advdrill', { vown: '', f: '' }); const m = { mat: 15, d: 10, tm: 2 }, r = advDrillRun(m, state.W, 'mm');
+    localStorage.setItem('bm.cutlog', JSON.stringify([{ id: 'c1', sys: 'mm', op: 'Drilling', material: 'Aluminium 6061', tm: '2', d: '10', speed: String(r.vTab * 1.331), feed: String(r.fSug), feedu: 'rev', result: 'good', machine: 'M1' }, { id: 'c2', sys: 'mm', op: 'Drilling', material: 'Aluminium 6061', tm: '2', d: '10', speed: String(r.vTab * 0.9), feed: String(r.fSug), feedu: 'rev', result: 'poor', machine: 'M1', notes: 'snapped' }, { id: 'c3', sys: 'mm', op: 'Drilling', material: 'Brass', tm: '2', d: '10', speed: '90', feed: '0.1', feedu: 'rev', result: 'good' }]));
+    window.__act = Profiles.active; Profiles.active = () => ({ name: 'M1' }); openTool('advdrill');
+  });
+  await page.waitForTimeout(200);
+  own = await page.$eval('.own', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  if (!/One cut that worked fits/.test(own) || !/1\.10 x the table/.test(own) || !/1\.00 x its/.test(own) || !/snapped/.test(own) || !/2 entries on this kind/i.test(own)) problems.push(`[${where}] correction from the cut log: "${own.slice(0, 500)}"`);
+  await page.click('.own [data-own="log"]'); await page.waitForTimeout(150);
+  const uv = await page.evaluate(() => [+state.vals['advdrill:mm'].vown, advDrillRun({ mat: 15, d: 10, tm: 2 }, state.W, 'mm').vTab * 1.1]);
+  if (Math.abs(uv[0] / uv[1] - 1) > 1e-3) problems.push(`[${where}] "Use these numbers" filled in ${uv}`);
+  await page.click('.own [data-own="table"]'); await page.waitForTimeout(150);
+  if (await page.evaluate(() => state.vals['advdrill:mm'].vown || state.vals['advdrill:mm'].f)) problems.push(`[${where}] "Back to the table" should empty the boxes`);
+  await page.evaluate(() => { Profiles.active = window.__act; ['bm.makerdata', 'bm.tools', 'bm.cutlog'].forEach(k => localStorage.removeItem(k)); MD.view = ''; MD.paste = ''; });
+  await units('inch');
+}
 
 where = 'workspace order';
 await page.evaluate(() => { localStorage.removeItem('bm.secorder'); go('#/w/milling'); });

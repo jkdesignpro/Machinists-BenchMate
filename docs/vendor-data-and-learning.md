@@ -25,3 +25,7 @@ Profile key: machine + tool (holder, insert/cutter, coating) + material + operat
 
 ## 4. Build order
 1. Schema + local store. 2. Baseline handbook tables (own). 3. PDF import for table layouts like the two samples. 4. Side-by-side comparison UI. 5. Outcome logging and the adaptive factors.
+
+## 5. What is built (0.10.0)
+* Import (sections 1 and 2): `makerdata` page, `core/src/tooldata.rs`. PDF, Fusion library, CSV, pasted table. Not built: remembering the columns per maker, GTC packages (`.p21`), text recognition for scans, vertical labels at the side of a table.
+* Profile (section 3): a simpler form than planned, in `core/src/learn.rs` and `app/ownnumbers.js`. One correction for speed and one for feed, worked out afresh from the cut log each time, so there is no hidden state and nothing to reset: delete or edit a log entry and it no longer counts. It is shrunk toward the table and held to 0.6 to 1.6 of it, and is shown as a suggestion with a button, never applied by itself. Poor results are warnings, not a factor, because the log does not say whether the speed or the feed was the cause.

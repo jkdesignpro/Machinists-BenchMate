@@ -70,7 +70,7 @@ function renderJobQuote(el) {
 const CUTLOG_KEY = 'bm.cutlog';
 const CL_OPS = ['Milling', 'Turning', 'Drilling', 'Tapping', 'Reaming', 'Boring', 'Grooving and parting', 'Threading', 'Other'];
 const CL_RES = [['good', 'Worked well'], ['ok', 'Usable'], ['poor', 'Did not work']];
-const CL_FIELDS = [['date', 'Date', 'date'], ['machine', 'Machine', 'text'], ['material', 'Material', 'text'], ['op', 'Operation', 'op'], ['tool', 'Tool', 'text'], ['d', 'Tool diameter', 'len'], ['z', 'Teeth or flutes', 'num'],
+const CL_FIELDS = [['date', 'Date', 'date'], ['machine', 'Machine', 'text'], ['material', 'Material', 'text'], ['op', 'Operation', 'op'], ['tool', 'Tool', 'text'], ['tm', 'Tool material', 'tm'], ['d', 'Tool diameter', 'len'], ['z', 'Teeth or flutes', 'num'],
   ['rpm', 'Spindle speed (RPM)', 'num'], ['speed', 'Surface speed', 'spd'], ['feed', 'Feed', 'num'], ['feedu', 'Feed is', 'feedu'], ['ap', 'Depth of cut', 'len'], ['ae', 'Width of cut', 'len'],
   ['coolant', 'Coolant', 'text'], ['life', 'Tool life (parts, holes or minutes per edge)', 'text'], ['result', 'Result', 'res'], ['notes', 'Notes: what worked, what did not', 'notes']];
 const CL_FEEDU = s => s === 'inch' ? [['tooth', 'in per tooth'], ['rev', 'in per rev'], ['min', 'in/min']] : [['tooth', 'mm per tooth'], ['rev', 'mm per rev'], ['min', 'mm/min']];
@@ -100,6 +100,7 @@ function renderCutLog(el) {
     const v = f[k] ?? '';
     if (kind === 'op') return sfield(label, gsel('cl_' + k, CL_OPS.map(o => [o, o]), v), '');
     if (kind === 'feedu') return sfield(label, gsel('cl_' + k, CL_FEEDU(sys), v), '');
+    if (kind === 'tm') return sfield(label, gsel('cl_' + k, [['', 'Not given'], ...TOOLMAT_OPTIONS], v), '');
     if (kind === 'res') return sfield(label, gsel('cl_' + k, CL_RES, v), '');
     if (kind === 'notes') return '<label class="f" style="grid-column:1/-1"><span>' + label + '</span><textarea data-k="cl_' + k + '" rows="3" style="width:100%;max-width:640px">' + sesc(v) + '</textarea></label>';
     if (kind === 'text' || kind === 'date') return sfield(label, '<input type="' + (kind === 'date' ? 'date' : 'text') + '" data-k="cl_' + k + '" value="' + sesc(v) + '" style="width:' + (kind === 'date' ? 150 : 200) + 'px"' + (k === 'tool' && tools.length ? ' list="cltools"' : k === 'material' ? ' list="clmats"' : '') + '>', '');
@@ -107,7 +108,7 @@ function renderCutLog(el) {
   };
   const draw = () => {
     const all = clList();
-    el.innerHTML = '<p class="desc">Write down the cuts that worked (and the ones that did not), so the next job on the same material and machine starts from your own numbers. The log stays on this device; export it to keep a copy or share it.</p>' +
+    el.innerHTML = '<p class="desc">Write down the cuts that worked (and the ones that did not), so the next job on the same material and machine starts from your own numbers: the milling, turning, drilling and reaming advisors show the cuts that fit, and what they make of the table. The log stays on this device; export it to keep a copy or share it.</p>' +
       '<datalist id="cltools">' + tools.map(t => '<option value="' + sesc(t) + '">').join('') + '</datalist><datalist id="clmats">' + mats.map(t => '<option value="' + sesc(t) + '">').join('') + '</datalist>' +
       '<div class="res"><div class="h">' + (f.id ? 'Edit entry' : 'New entry') + '</div><div class="grid">' + CL_FIELDS.map(input).join('') + '</div>' +
       '<p><button class="btn" id="cladd">' + (f.id ? 'Save changes' : 'Add to the log') + '</button> <button class="btn sm" id="clclear">' + (f.id ? 'Cancel' : 'Clear') + '</button></p></div>' +
