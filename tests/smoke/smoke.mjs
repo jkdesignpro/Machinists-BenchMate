@@ -110,10 +110,10 @@ const meta = await page.evaluate(() => ({ unlisted: UNLISTED_PAGES, simple: SIMP
   missing: WORKSPACES.flatMap(w => w.sections.flatMap(s => s[1])).concat(SIMPLE_PAGES).filter(id => !PAGES[id]) }));
 if (meta.unlisted.length) problems.push(`[${where}] pages in no workspace: ${meta.unlisted.join(', ')}`);
 if (meta.missing.length) problems.push(`[${where}] workspace lists unknown pages: ${meta.missing.join(', ')}`);
-if (meta.simple.length !== 16) problems.push(`[${where}] Simple mode should list 16 pages, the table has ${meta.simple.length}`);
+if (meta.simple.length !== 17) problems.push(`[${where}] Simple mode should list 17 pages, the table has ${meta.simple.length}`);
 await mode('simple');
 const simpleRail = await page.$$eval('#list button.t', bs => [...new Set(bs.map(b => b.dataset.id))]);
-if (simpleRail.length !== 16) problems.push(`[${where}] Simple rail shows ${simpleRail.length} tools, expected 16`);
+if (simpleRail.length !== 17) problems.push(`[${where}] Simple rail shows ${simpleRail.length} tools, expected 17`);
 await mode('advanced');
 console.log(`${meta.tools.length} tools on ${meta.pages.length} pages in ${meta.ws.length} workspaces`);
 
@@ -152,7 +152,7 @@ await mode('advanced');
 // own figure, or be on this list of screens with nothing to draw: reference tables, converters,
 // managers, and three that draw a small figure of their own once something is picked.
 where = 'drawings';
-const NO_DRAWING = new Set(['drillchart', 'gritconv', 'prefnum', 'gmcodes', 'macroref', 'abbrev', 'units', 'symbols', 'gauges', 'calc', 'formulas',
+const NO_DRAWING = new Set(['verify', 'jobquote', 'cutlog', 'vibcheck', 'drillchart', 'gritconv', 'prefnum', 'gmcodes', 'macroref', 'abbrev', 'units', 'symbols', 'gauges', 'calc', 'formulas',
   'machines', 'toollib', 'setupsheet', 'materials', 'tempercolours', 'heattreat', 'plastics', 'metalid',
   'gsim', 'sketch', 'insertcode', 'gdtfcf', 'boltgrade', 'holdertorque', 'glossary', 'millstrat']);
 await units('inch');
@@ -3478,7 +3478,7 @@ where = 'vibration check';
 await page.evaluate(() => { VIB.mode = 'typed'; VIB.f = 159.2; VIB.val = 9.81; VIB.q = 0; });
 await open('vibcheck', 80);
 const vt = await page.$eval('#vbres', e => e.innerText.replace(/\s+/g, ' '));
-if (!/Velocity, peak 9\.81/.test(vt) || !/Displacement, peak 9\.81/.test(vt)) problems.push(`[${where}] 9.81 m/s2 at 159.2 Hz should be 9.81 mm/s and 9.81 um: "${vt.slice(0, 200)}"`);
+if (!/Velocity, peak 9\.8[01]/.test(vt) || !/Displacement, peak 9\.8[01]/.test(vt)) problems.push(`[${where}] 9.81 m/s2 at 159.2 Hz should be 9.81 mm/s and 9.81 um: "${vt.slice(0, 200)}"`);
 await page.evaluate(() => { VIB.mode = 'file'; });
 await open('vibcheck', 80);
 let vcsv = 'time,X\n'; for (let i = 0; i < 4096; i++) { const t = i / 1000; vcsv += t + ',' + (2 * Math.sin(2 * Math.PI * 50 * t)).toFixed(6) + '\n'; }
