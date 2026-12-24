@@ -1315,3 +1315,36 @@ static mut LRN: Vec<(f64, f64)> = Vec::new();
 #[no_mangle] pub extern "C" fn lrn_get(which: f64) -> f64 { let r = c::learn::correction(unsafe { &*core::ptr::addr_of!(LRN) }); if which == 1.0 { r.1 } else { r.0 } }
 #[no_mangle] pub extern "C" fn lrn_weight(d: f64, d_log: f64, same_machine: f64, usable_only: f64) -> f64 { c::learn::weight(d, d_log, same_machine > 0.0, usable_only > 0.0) }
 #[no_mangle] pub extern "C" fn lrn_near_failure(v: f64, f: f64, v_bad: f64, f_bad: f64) -> f64 { if c::learn::near_failure(v, f, v_bad, f_bad) { 1.0 } else { 0.0 } }
+
+// ---------- Scanned pages (core/src/scan.rs) ----------
+static mut SCN: (Vec<u8>, Option<c::scan::Page>) = (Vec::new(), None);
+/// Room for a grey picture of `n` pixels; returns where to write it.
+#[no_mangle] pub extern "C" fn sc_alloc(n: f64) -> f64 { let s = unsafe { &mut *core::ptr::addr_of_mut!(SCN) }; if !(0.0..=60_000_000.0).contains(&n) { return 0.0; } s.0 = vec![255; n as usize]; s.1 = None; s.0.as_mut_ptr() as usize as f64 }
+/// Prepare the picture; returns the number of pieces of text, or -1.
+#[no_mangle] pub extern "C" fn sc_run(w: f64, h: f64) -> f64 { let s = unsafe { &mut *core::ptr::addr_of_mut!(SCN) }; let px = std::mem::take(&mut s.0); s.1 = c::scan::prepare(&px, w as usize, h as usize); s.1.as_ref().map_or(-1.0, |p| p.pieces.len() as f64) }
+/// 0 to 4: x0, y0, x1, y1 and the number of decimal points of piece `i`; with i below 0: 0 address of the cleaned picture, 1 tilt in degrees, 2 height of a character.
+#[no_mangle] pub extern "C" fn sc_get(i: f64, which: f64) -> f64 {
+    let Some(p) = (unsafe { &(*core::ptr::addr_of!(SCN)).1 }) else { return f64::NAN };
+    if i < 0.0 { return match which as i32 { 0 => p.px.as_ptr() as usize as f64, 1 => p.tilt, 2 => p.char_h, _ => f64::NAN }; }
+    p.pieces.get(i as usize).map_or(f64::NAN, |b| match which as i32 { 0 => b.x0 as f64, 1 => b.y0 as f64, 2 => b.x1 as f64, 3 => b.y1 as f64, 4 => b.dots.len() as f64, _ => f64::NAN })
+}
+/// Check what was read in piece `i` (text through gsPut). First reading: `again` 0. Second reading, at another size: `again` 1,
+/// which weighs both. The text is given back, its length is returned; sc_doubt says how sure.
+#[no_mangle] pub extern "C" fn sc_check(i: f64, len: f64, sure: f64, again: f64) -> f64 {
+    let Some(p) = (unsafe { &(*core::ptr::addr_of!(SCN)).1 }) else { return 0.0 };
+    let none: &[usize] = &[];
+    let (d, n, g) = p.pieces.get(i as usize).map_or((none, 0, none), |b| (&b.dots[..], b.chars, &b.wide[..]));
+    let mut r = c::scan::check(&gt_src(len), sure, d, n, g);
+    // SAFETY: single-threaded wasm.
+    let last = unsafe { &mut *core::ptr::addr_of_mut!(SCL) };
+    if again > 0.0 { r = c::scan::settle((&last.0, last.1, last.2), (&r.0, r.1, sure), p.char_h); }
+    *last = (r.0.clone(), r.1, sure);
+    set_text(r.0)
+}
+static mut SCL: (String, c::scan::Doubt, f64) = (String::new(), c::scan::Doubt::No, 0.0);
+/// 0 fine, 1 not sure, 2 a decimal point is in doubt, 3 the figures do not fit together.
+#[no_mangle] pub extern "C" fn sc_doubt() -> f64 { match unsafe { (*core::ptr::addr_of!(SCL)).1 } { c::scan::Doubt::No => 0.0, c::scan::Doubt::Unsure => 1.0, c::scan::Doubt::Point => 2.0, c::scan::Doubt::Odd => 3.0 } }
+/// Characters lower than this many pixels are too small to trust.
+#[no_mangle] pub extern "C" fn sc_small() -> f64 { c::scan::SMALL }
+/// Free the pictures.
+#[no_mangle] pub extern "C" fn sc_free() -> f64 { let s = unsafe { &mut *core::ptr::addr_of_mut!(SCN) }; s.0 = Vec::new(); s.1 = None; 0.0 }

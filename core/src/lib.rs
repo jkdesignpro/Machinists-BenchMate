@@ -632,6 +632,7 @@ pub mod sketch;
 pub mod dxf;
 pub mod turnprofile;
 pub mod learn;
+pub mod scan;
 pub mod tooldata;
 pub mod cad;
 pub mod tooling;
