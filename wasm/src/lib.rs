@@ -1261,7 +1261,7 @@ fn td_clean(s: &str) -> String { s.replace(['\t', '\n', '\r'], " ") }
 /// Find tables. `kind` 0: a typed, pasted or CSV table; 1: text of PDF pages, one piece on a line as
 /// page, x, y, width, height, text (tabs between). Returns the text length. For each table a line
 /// `G` page, 1 inch / 0 mm / -1 not clear; then `C` role, diameter from, to, heading for each column;
-/// then `R` and the cells of each row.
+/// then, for a page, `X` left and right of each column and `Y` baseline and height of each row; then `R` and the cells of each row.
 #[no_mangle] pub extern "C" fn td_find(len: f64, kind: f64) -> f64 {
     use c::tooldata as td;
     let src = gt_src(len);
@@ -1274,6 +1274,7 @@ fn td_clean(s: &str) -> String { s.replace(['\t', '\n', '\r'], " ") }
         let (cols, inch) = td::guess(g);
         out += &format!("G\t{}\t{}\n", g.page, match inch { Some(true) => 1, Some(false) => 0, None => -1 });
         for (i, c) in cols.iter().enumerate() { out += &format!("C\t{}\t{}\t{}\t{}\n", td::role_name(c.role), c.dlo, c.dhi, td_clean(g.head.get(i).map(|s| s.as_str()).unwrap_or(""))); }
+        if !g.xs.is_empty() { out += "X"; for x in &g.xs { out += &format!("\t{:.2}\t{:.2}", x.0, x.1); } out += "\nY"; for y in &g.ys { out += &format!("\t{:.2}\t{:.2}", y.0, y.1); } out.push('\n'); }
         for r in &g.rows { out += "R"; for x in r { out.push('\t'); out += &td_clean(x); } out.push('\n'); }
     }
     unsafe { *core::ptr::addr_of_mut!(TD) = grids; }

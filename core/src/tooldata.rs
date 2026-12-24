@@ -7,12 +7,17 @@
 //!
 //! No maker's data is in here; the tests use made-up tables in the layouts makers use.
 
-/// Text on a page: left edge, baseline (up), width, height.
+/// Text on a page: left edge, baseline (up), width, height. Text standing on its side has a height below
+/// zero: then `y` is its lower end, `w` its thickness and `-h` its length up the page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub page: usize, pub x: f64, pub y: f64, pub w: f64, pub h: f64, pub s: String }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Grid { pub page: usize, pub head: Vec<String>, pub rows: Vec<Vec<String>> }
+pub struct Grid { pub page: usize, pub head: Vec<String>, pub rows: Vec<Vec<String>>,
+    /// Where the columns and rows are on the page (left and right; baseline and height). Empty for a text table.
+    pub xs: Vec<(f64, f64)>, pub ys: Vec<(f64, f64)>,
+    /// The heading says that the values are cutting speeds, with a material over each column: true for SFM.
+    pub speeds: Option<bool> }
 
 /// What a column holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,6 +198,7 @@ pub fn guess(g: &Grid) -> (Vec<Col>, Option<bool>) {
     let head = |i: usize| g.head.get(i).map(|s| s.as_str()).unwrap_or("");
     let cells = |i: usize| g.rows.iter().filter_map(move |r| r.get(i)).map(|s| s.trim()).filter(|s| !s.is_empty() && *s != "-");
     let mut cols: Vec<Col> = (0..n).map(|i| Col { role: role_of(head(i)), dlo: f64::NAN, dhi: f64::NAN }).collect();
+    if let Some(inch) = g.speeds { for c in cols.iter_mut() { c.role = Role::Vc; } return (cols, Some(inch)); }
     let numeric: Vec<bool> = (0..n).map(|i| { let (a, b) = cells(i).fold((0, 0), |(a, b), s| (a + usize::from(value(s).is_some()), b + 1)); b > 0 && a * 2 > b }).collect();
     // Medians, for headings that do not say enough.
     let med = |i: usize| -> f64 { let mut v: Vec<f64> = cells(i).filter_map(value).map(|v| if v.nom.is_finite() { v.nom } else if v.hi.is_finite() { v.hi } else { v.lo }).collect(); if v.is_empty() { return f64::NAN; } v.sort_by(f64::total_cmp); v[v.len() / 2] };
@@ -284,7 +290,7 @@ pub fn records(g: &Grid, cols: &[Col]) -> Vec<Rec> {
             for (i, c) in cols.iter().enumerate() { if !c.dhi.is_finite() && matches!(c.role, Role::Vc | Role::Fz | Role::Fn | Role::Rpm | Role::Vf | Role::Ap | Role::Ae) {
                 let s = cell(row, Some(i));
                 // Speeds side by side for different materials: the material is in the heading.
-                if cm.is_none() && c.role == Role::Vc && cols.iter().filter(|k| k.role == Role::Vc).count() > 1 { let mut r = base.clone(); if put(&mut r, c.role, &s) { r.material = g.head.get(i).cloned().unwrap_or_default(); out.push(r); } continue; }
+                if cm.is_none() && c.role == Role::Vc && (g.speeds.is_some() || cols.iter().filter(|k| k.role == Role::Vc).count() > 1) { let mut r = base.clone(); if put(&mut r, c.role, &s) { r.material = g.head.get(i).cloned().unwrap_or_default(); out.push(r); } continue; }
                 any |= put(&mut base, c.role, &s);
             } }
             for (i, c) in cols.iter().enumerate() { if c.dhi.is_finite() {
@@ -334,7 +340,7 @@ pub fn from_text(text: &str) -> Option<Grid> {
         let mut carry = String::new();
         for (i, c) in r.iter().enumerate() { if !c.is_empty() { carry = c.clone(); } let spans = c.is_empty() && !carry.is_empty() && h > 1 && dia_of(&carry, false).is_some(); if !c.is_empty() || spans { if !head[i].is_empty() { head[i].push(' '); } head[i].push_str(&carry); } }
     }
-    Some(Grid { page: 0, head, rows: rows[h..].to_vec() })
+    Some(Grid { page: 0, head, rows: rows[h..].to_vec(), ..Default::default() })
 }
 
 /// Is row `k` a row of sizes over the values below it (rising, and much larger than those values)?
@@ -391,7 +397,7 @@ pub fn from_items(items: &[Item]) -> Vec<Grid> {
     let mut pages: Vec<usize> = items.iter().map(|i| i.page).collect(); pages.sort(); pages.dedup();
     for pg in pages {
         let its: Vec<&Item> = items.iter().filter(|i| i.page == pg).collect();
-        let lines = lines_of(&its);
+        let lines = lines_of(&its); let side = side_labels(&its);
         let vals = |l: &Line| l.cells.iter().filter(|c| value(&c.s).is_some()).count();
         let mut k = 0;
         while k < lines.len() {
@@ -407,7 +413,7 @@ pub fn from_items(items: &[Item]) -> Vec<Grid> {
                 j += 1;
             }
             let last = *body.last().unwrap();
-            if body.len() >= 2 { if let Some(g) = grid(&lines, k, &body, pg) { out.push(g); } }
+            if body.len() >= 2 { if let Some(g) = grid(&lines, k, &body, pg, &side) { out.push(g); } } else if let Some(g) = one_row(&lines, k, pg) { out.push(g); }
             k = last + 1;
         }
     }
@@ -422,7 +428,127 @@ fn shares(a: &Line, b: &Line) -> bool {
     hit * 2 >= va.len().min(vb.len())
 }
 
-fn grid(lines: &[Line], first: usize, body: &[usize], page: usize) -> Option<Grid> {
+/// Split `items` (centres, in order) into runs, one for each of the `labels` (centres, in the same order), so that
+/// each label stands as near as possible to the middle of its run. An item may be left out at the cost `skip`.
+/// Gives the label of each item and the mean miss.
+fn share_out(items: &[f64], labels: &[f64], skip: f64) -> Option<(Vec<Option<usize>>, f64)> {
+    let (n, m) = (items.len(), labels.len());
+    if m == 0 || m > n || n > 400 || m * n * n > 4_000_000 { return None; }
+    let miss = |a: usize, b: usize, l: usize| ((items[a] + items[b - 1]) / 2.0 - labels[l]).abs();
+    // best[l][e]: the first l labels over the first e items; where the last run starts, or usize::MAX for an item left out.
+    let mut best = vec![vec![(f64::INFINITY, 0usize); n + 1]; m + 1]; best[0][0].0 = 0.0;
+    for l in 0..=m { for e in 1..=n {
+        let mut b = (best[l][e - 1].0 + skip, usize::MAX);
+        if l > 0 { for a in l - 1..e { let c = best[l - 1][a].0 + miss(a, e, l - 1); if c < b.0 { b = (c, a); } } }
+        best[l][e] = b;
+    } }
+    let cost = best[m][n].0; if !cost.is_finite() { return None; }
+    let mut of = vec![None; n]; let (mut l, mut e, mut left) = (m, n, 0);
+    while e > 0 { let a = best[l][e].1; if a == usize::MAX { e -= 1; left += 1; continue; } l -= 1; for o in &mut of[a..e] { *o = Some(l); } e = a; }
+    Some((of, (cost - if left > 0 { skip * left as f64 } else { 0.0 }) / m as f64))
+}
+
+struct Label { x0: f64, x1: f64, mid: f64, s: String }
+
+/// Labels standing on their side, two lines of one label joined.
+fn side_labels(items: &[&Item]) -> Vec<Label> {
+    let mut v: Vec<&Item> = items.iter().copied().filter(|i| i.h < 0.0 && !i.s.trim().is_empty()).collect();
+    v.sort_by(|a, b| a.x.total_cmp(&b.x).then(b.y.total_cmp(&a.y)));
+    // Pieces of one line, one above the other, are joined first.
+    let mut runs: Vec<(f64, f64, f64, f64, String)> = vec![]; // x, w, low, high, text
+    for it in v {
+        let (lo, hi) = (it.y, it.y - it.h);
+        match runs.iter_mut().find(|r| (r.0 - it.x).abs() < 0.4 * it.w && (lo - r.3).abs().min((r.2 - hi).abs()) < 0.6 * it.w) {
+            Some(r) => { if lo >= r.2 { r.4.push(' '); r.4.push_str(it.s.trim()); } else { r.4 = format!("{} {}", it.s.trim(), r.4); } r.2 = r.2.min(lo); r.3 = r.3.max(hi); }
+            None => runs.push((it.x, it.w, lo, hi, it.s.trim().to_string())),
+        }
+    }
+    let mut out: Vec<Label> = vec![];
+    for (x, w, lo, hi, s) in runs {
+        let mid = (lo + hi) / 2.0;
+        match out.iter_mut().find(|l| x - l.x1 < 0.7 * w && x > l.x0 && (l.mid - mid).abs() < w) { Some(l) => { l.x1 = x + w; l.s.push(' '); l.s.push_str(&s); } None => out.push(Label { x0: x, x1: x + w, mid, s }) }
+    }
+    out
+}
+
+/// Names that stand beside several rows (on their side, or in the middle of them) or run over two lines are given to
+/// the rows they belong to. `loose`: the lines between the rows; `bodies`: the baseline and height of each row.
+fn place_labels(g: &mut Grid, loose: &[&Line], side: &[Label]) {
+    let n = g.rows.len(); if n < 2 || g.ys.len() != n { return; }
+    let mid: Vec<f64> = g.ys.iter().map(|r| r.0 + 0.35 * r.1).collect();
+    let step = (mid[0] - mid[n - 1]) / (n - 1) as f64; if step <= 0.0 { return; }
+    // Names in the text columns.
+    for k in 0..g.xs.len() {
+        let filled = g.rows.iter().filter(|r| !r[k].is_empty()).count();
+        if g.rows.iter().filter(|r| value(&r[k]).is_some()).count() * 2 > filled { continue; }
+        let mut names: Vec<Label> = vec![]; let mut off = false;
+        for (i, r) in g.rows.iter().enumerate() { if !r[k].is_empty() { names.push(Label { x0: 0.0, x1: g.ys[i].1, mid: mid[i], s: r[k].clone() }); } }
+        for l in loose { for c in &l.cells { if value(&c.s).is_none() && c.x0 < g.xs[k].1 && c.x1 > g.xs[k].0 && !(0..g.xs.len()).any(|j| j != k && c.x0 < g.xs[j].1 && c.x1 > g.xs[j].0) { off = true; names.push(Label { x0: 0.0, x1: l.h, mid: l.y + 0.35 * l.h, s: c.s.clone() }); } } }
+        if names.is_empty() || !(off || g.rows[0][k].is_empty()) { continue; }
+        names.sort_by(|a, b| b.mid.total_cmp(&a.mid));
+        // Lines of one name: closer than rows can be.
+        let mut one: Vec<(f64, f64, f64, String)> = vec![];
+        for l in names { match one.last_mut() { Some(o) if off && o.1 - l.mid <= 1.45 * l.x1 && o.1 - l.mid < 0.8 * step => { o.1 = l.mid; if !o.3.ends_with('-') { o.3.push(' '); } o.3.push_str(&l.s); } _ => one.push((l.mid, l.mid, l.x1, l.s)) } }
+        let at: Vec<f64> = one.iter().map(|o| (o.0 + o.1) / 2.0).collect();
+        give(g, k, &mid, step, &at, &one.iter().map(|o| o.3.clone()).collect::<Vec<_>>());
+    }
+    // Labels on their side, one stack at a time.
+    let mut used = vec![false; side.len()];
+    for a in 0..side.len() {
+        if used[a] { continue; }
+        let mut st: Vec<usize> = (a..side.len()).filter(|&b| !used[b] && side[b].x0 < side[a].x1 && side[a].x0 < side[b].x1).collect();
+        for &b in &st { used[b] = true; }
+        st.retain(|&b| side[b].mid < mid[0] + 0.6 * step && side[b].mid > mid[n - 1] - 0.6 * step);
+        if st.is_empty() || st.len() > n { continue; }
+        let (x0, x1) = (side[a].x0, side[a].x1);
+        // Beside or in the table, not far out in the margin.
+        let (left, right) = (g.xs[0].0, g.xs[g.xs.len() - 1].1); if x1 < left - 8.0 * (x1 - x0) || x0 > right { continue; }
+        st.sort_by(|&p, &q| side[q].mid.total_cmp(&side[p].mid));
+        let k = match (0..g.xs.len()).find(|&k| g.xs[k].0 < x1 && x0 < g.xs[k].1) {
+            Some(k) if g.rows.iter().all(|r| r[k].is_empty()) => k,
+            Some(_) => continue,
+            None => { let k = g.xs.iter().position(|c| c.0 > x0).unwrap_or(g.xs.len()); g.xs.insert(k, (x0, x1)); g.head.insert(k, String::new()); for r in &mut g.rows { r.insert(k, String::new()); } k }
+        };
+        let at: Vec<f64> = st.iter().map(|&b| side[b].mid).collect();
+        give(g, k, &mid, step, &at, &st.iter().map(|&b| side[b].s.clone()).collect::<Vec<_>>());
+    }
+}
+fn give(g: &mut Grid, k: usize, mid: &[f64], step: f64, at: &[f64], names: &[String]) {
+    let down = |v: &[f64]| v.iter().map(|x| -x).collect::<Vec<_>>();
+    match share_out(&down(mid), &down(at), f64::INFINITY) {
+        Some((of, miss)) if miss <= 0.3 * step => for (r, &l) in g.rows.iter_mut().zip(&of) { if let Some(l) = l { r[k] = names[l].clone(); } },
+        _ => { // no clear middle: each name to the row nearest to it
+            for r in &mut g.rows { r[k].clear(); }
+            for (y, s) in at.iter().zip(names) { let i = (0..mid.len()).min_by(|&a, &b| (mid[a] - y).abs().total_cmp(&(mid[b] - y).abs())).unwrap_or(0); let c = &mut g.rows[i][k]; if !c.is_empty() { c.push(' '); } c.push_str(s); }
+        }
+    }
+}
+
+/// A single row of cutting speeds with the materials over the columns.
+fn one_row(lines: &[Line], k: usize, page: usize) -> Option<Grid> {
+    let l = &lines[k];
+    let xs: Vec<(f64, f64)> = l.cells.iter().filter(|c| value(&c.s).is_some()).map(|c| (c.x0, c.x1)).collect();
+    if xs.len() < 3 { return None; }
+    let n = xs.len(); let mut head = vec![String::new(); n]; let mut speeds = None; let mut above = l.y; let (left, right) = (xs[0].0, xs[n - 1].1);
+    let at: Vec<f64> = xs.iter().map(|x| (x.0 + x.1) / 2.0).collect();
+    for u in lines[..k].iter().rev().take(8) {
+        if u.y - above > 3.5 * u.h.max(l.h) { break; } above = u.y;
+        if let Some(inch) = u.cells.iter().find_map(|c| { let t = c.s.to_lowercase(); if t.contains("m/min") && !t.contains("mm/min") { Some(false) } else if t.contains("sfm") || t.contains("ft/min") { Some(true) } else { None } }) { speeds = Some(inch); break; }
+        if u.cells.iter().filter(|c| value(&c.s).is_some()).count() > 1 { break; }
+        let over: Vec<&Cell> = u.cells.iter().filter(|c| { let m = (c.x0 + c.x1) / 2.0; m > left - l.h && m < right + l.h }).collect();
+        let mids: Vec<f64> = over.iter().map(|c| (c.x0 + c.x1) / 2.0).collect();
+        let sp = if n > 1 { (at[n - 1] - at[0]) / (n - 1) as f64 } else { 1.0 };
+        // Over single columns where they stand close to one, over groups when they stand in the middle of several.
+        let near: Vec<Option<usize>> = mids.iter().map(|m| (0..n).find(|&i| (at[i] - m).abs() < 0.3 * sp)).collect();
+        let mut add = |i: usize, s: &str| { head[i] = if head[i].is_empty() { s.to_string() } else { format!("{} {}", s, head[i]) }; };
+        match share_out(&at, &mids, 0.3 * sp).filter(|_| near.iter().any(|i| i.is_none())) { Some((of, miss)) if miss <= 0.3 * sp => for (i, c) in of.iter().enumerate() { if let Some(c) = c { add(i, &over[*c].s); } }, _ => for (c, i) in over.iter().zip(near) { if let Some(i) = i { add(i, &c.s); } } }
+    }
+    if speeds.is_none() || head.iter().filter(|h| !iso_of(h).is_empty()).count() * 2 < n { return None; }
+    let row = l.cells.iter().filter(|c| value(&c.s).is_some()).map(|c| c.s.clone()).collect();
+    Some(Grid { page, head, rows: vec![row], xs, ys: vec![(l.y, l.h)], speeds })
+}
+
+fn grid(lines: &[Line], first: usize, body: &[usize], page: usize, side: &[Label]) -> Option<Grid> {
     // Columns: the union of the cells of the body, cell over cell. A cell spanning several is left out first.
     let mut iv: Vec<(f64, f64)> = vec![];
     let most = body.iter().map(|&i| lines[i].cells.len()).max()?;
@@ -431,6 +557,17 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize) -> Option<Gri
     let mut cols: Vec<(f64, f64)> = vec![];
     for (a, b) in iv { match cols.last_mut() { Some(l) if a < l.1 => l.1 = l.1.max(b), _ => cols.push((a, b)) } }
     if cols.len() < 2 { return None; }
+    // A line closer to the first row than lines of text can be is the upper half of a name beside it.
+    let tight = |l: &Line| l.y - lines[first].y < 0.95 * lines[first].h.min(l.h);
+    let last = *body.last()?; let end = lines[last].y - 0.95 * lines[last].h;
+    let loose: Vec<&Line> = (0..first).rev().take_while(|&i| tight(&lines[i])).chain((first..lines.len()).take_while(|&i| lines[i].y > end).filter(|i| !body.contains(i))).map(|i| &lines[i]).collect();
+    // Names that stand only between the rows have a column of their own.
+    let mut more: Vec<(f64, f64, usize)> = vec![];
+    for c in loose.iter().flat_map(|l| &l.cells).filter(|c| value(&c.s).is_none() && !cols.iter().any(|k| c.x0 < k.1 && k.0 < c.x1)) {
+        match more.iter_mut().find(|m| c.x0 < m.1 && m.0 < c.x1) { Some(m) => { m.0 = m.0.min(c.x0); m.1 = m.1.max(c.x1); m.2 += 1; } None => more.push((c.x0, c.x1, 1)) }
+    }
+    for m in more { if m.2 >= 2 && !cols.iter().any(|k| m.0 < k.1 && k.0 < m.1) { cols.push((m.0, m.1)); } }
+    cols.sort_by(|a, b| a.0.total_cmp(&b.0));
     let col_of = |x0: f64, x1: f64| -> Option<usize> {
         let ov = |c: &(f64, f64)| c.1.min(x1) - c.0.max(x0);
         let i = (0..cols.len()).max_by(|&a, &b| ov(&cols[a]).total_cmp(&ov(&cols[b])))?;
@@ -444,7 +581,7 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize) -> Option<Gri
     let width = cols[n - 1].1 - cols[0].0;
     let mut below = first;
     for i in (0..first).rev().take(8) {
-        let l = &lines[i];
+        let l = &lines[i]; if tight(l) { continue; }
         if l.y - lines[below].y > 4.0 * l.h.max(lines[below].h) { break; }
         if l.cells.iter().filter(|c| value(&c.s).is_some()).count() >= 3 && !l.cells.iter().any(|c| dia_of(&c.s, false).is_some()) { break; }
         if l.cells.len() == 1 && (l.cells[0].x1 - l.cells[0].x0) > 0.6 * width && l.cells[0].s.len() > 60 { break; }
@@ -471,10 +608,13 @@ fn grid(lines: &[Line], first: usize, body: &[usize], page: usize) -> Option<Gri
     }
     head.reverse();
     // The first value line may be the sizes the columns stand for.
-    if rows.len() > 2 && sizes_row(&rows, 0) { head.push(rows.remove(0)); }
+    let mut ys: Vec<(f64, f64)> = body.iter().map(|&i| (lines[i].y, lines[i].h)).collect();
+    if rows.len() > 2 && sizes_row(&rows, 0) { head.push(rows.remove(0)); ys.remove(0); }
     let mut h = vec![String::new(); n];
     for r in head { for (k, s) in r.into_iter().enumerate() { if !s.is_empty() { add(&mut h[k], &s); } } }
-    Some(Grid { page, head: h, rows })
+    let mut g = Grid { page, head: h, rows, xs: cols, ys, speeds: None };
+    place_labels(&mut g, &loose, side);
+    Some(g)
 }
 
 #[cfg(test)]
@@ -565,6 +705,55 @@ mod tests {
         assert!(r[1].material == "Aluminium Alloy" && r[1].iso == "N" && r[1].dlo == 6.1 && r[1].dhi == 10.0 && r[1].vc == Val { nom: 95.0, lo: 45.0, hi: 140.0 } && r[1].fnn == Val { nom: 0.2, lo: 0.1, hi: 0.3 });
         assert!(r[4].iso == "K" && r[4].vc.nom == 35.0 && r[4].dhi == 6.0);
     }
+    fn row(v: &mut Vec<Item>, y: f64, name: &str, a: &[&str]) { if !name.is_empty() { put(v, 60.0, y, name); } for (i, s) in a.iter().enumerate() { put(v, 200.0 + 70.0 * i as f64, y, s); } }
+    fn heads(v: &mut Vec<Item>) { put(v, 60.0, 715.0, "Material"); put(v, 200.0, 715.0, "Vc (m/min)"); put(v, 270.0, 715.0, "fz (mm)"); }
+    /// Groups named on their side, each in the middle of its rows.
+    #[test] fn labels_on_their_side() {
+        let mut v = vec![]; heads(&mut v);
+        for i in 0..7 { row(&mut v, 700.0 - 14.0 * i as f64, ["Cast plate", "Bar", "Sheet", "Tube", "Forging", "Wire", "Rod"][i], &["120", "0.05"]); }
+        // Rows 1 to 4 are P, 5 to 7 are M: middles 1.5 and 5 rows down.
+        for (t, r, len) in [("P", 1.5, 5.0), ("M", 5.0, 5.0)] { v.push(Item { page: 1, x: 40.0, y: 700.0 + 2.8 - 14.0 * r - len / 2.0, w: 8.0, h: -len, s: t.into() }); }
+        let g = from_items(&v); assert_eq!(g.len(), 1); let (c, _) = guess(&g[0]);
+        assert_eq!(g[0].rows.iter().map(|r| r[0].as_str()).collect::<String>(), "PPPPMMM", "{:?}", g[0]);
+        assert_eq!(c[0].role, Role::Iso); assert!(records(&g[0], &c).iter().rev().take(3).all(|r| r.iso == "M" && r.vc.nom == 120.0));
+        assert_eq!(g[0].xs.len(), 4); assert_eq!(g[0].ys.len(), 7); assert_eq!(g[0].ys[1].0, 686.0);
+    }
+    /// A group letter upright in the middle of its rows: the rows above it belong to it too.
+    #[test] fn labels_in_the_middle() {
+        for (n, at, want) in [(5, vec![("P", 1.0), ("K", 3.5)], "PPPKK"), (4, vec![("P", 0.5), ("K", 2.5)], "PPKK"), (6, vec![("P", 0.0), ("K", 2.5), ("N", 5.0)], "PKKKKN")] {
+            let mut v = vec![]; heads(&mut v);
+            for i in 0..n { row(&mut v, 700.0 - 14.0 * i as f64, ["Plate", "Bar", "Sheet", "Tube", "Forging", "Wire"][i], &["120", "0.05"]); }
+            for (t, r) in at { put(&mut v, 40.0, 700.0 - 14.0 * r, t); }
+            let g = from_items(&v); assert_eq!(g.len(), 1, "{want}");
+            assert_eq!(g[0].rows.iter().map(|r| r[0].as_str()).collect::<String>(), want, "{:?}", g[0].rows);
+        }
+        // At the top of its rows, as before: an empty cell means the same as above.
+        let mut v = vec![]; heads(&mut v); for i in 0..4 { row(&mut v, 700.0 - 14.0 * i as f64, ["Plate", "Bar", "Sheet", "Tube"][i], &["120", "0.05"]); } put(&mut v, 40.0, 700.0, "P"); put(&mut v, 40.0, 672.0, "K");
+        let g = from_items(&v); let (c, _) = guess(&g[0]); assert_eq!(records(&g[0], &c).iter().map(|r| r.iso.as_str()).collect::<String>(), "PPKK");
+    }
+    /// Names on two lines beside one row of values.
+    #[test] fn names_on_two_lines() {
+        let mut v = vec![]; put(&mut v, 60.0, 725.0, "Material"); put(&mut v, 200.0, 725.0, "Vc (m/min)"); put(&mut v, 270.0, 725.0, "fz (mm)");
+        for (i, (a, b)) in [("Low carbon", "steels"), ("Stainless", "steels"), ("Grey cast", "iron")].iter().enumerate() {
+            let y = 700.0 - 26.0 * i as f64; row(&mut v, y, "", &["120", "0.05"]); put(&mut v, 60.0, y + 5.0, a); put(&mut v, 60.0, y - 5.0, b);
+        }
+        let g = from_items(&v); assert_eq!(g.len(), 1); let (c, _) = guess(&g[0]); let r = records(&g[0], &c);
+        assert_eq!(r.iter().map(|r| (r.material.as_str(), r.iso.as_str())).collect::<Vec<_>>(), [("Low carbon steels", "P"), ("Stainless steels", "M"), ("Grey cast iron", "K")], "{:?}", g[0]);
+        assert_eq!(g[0].head[0], "Material");
+    }
+    /// One row of speeds, the materials over groups of columns.
+    #[test] fn one_row_of_speeds() {
+        let mut v = vec![]; put(&mut v, 60.0, 750.0, "Applications and Cutting Speed (m/min)");
+        for (x, s) in [(60.0, "Carbon steel"), (225.0, "Aluminium"), (373.0, "Brass")] { put(&mut v, x, 730.0, s); }
+        put(&mut v, 480.0, 722.0, "Titanium");
+        for (i, s) in ["Short", "Long", "Short", "Long"].iter().enumerate() { put(&mut v, 200.0 + 70.0 * i as f64, 715.0, s); }
+        for (i, s) in ["<210", "<440", "<200", "<260", "<60"].iter().enumerate() { put(&mut v, 200.0 + 70.0 * i as f64, 700.0, s); }
+        let g = from_items(&v); assert_eq!(g.len(), 1); let (c, inch) = guess(&g[0]); let r = records(&g[0], &c);
+        assert_eq!(inch, Some(false));
+        assert_eq!(r.iter().map(|r| (r.material.as_str(), r.vc.hi)).collect::<Vec<_>>(), [("Aluminium Short", 210.0), ("Aluminium Long", 440.0), ("Brass Short", 200.0), ("Brass Long", 260.0), ("Titanium", 60.0)]);
+        // The same numbers without a speed heading are left alone.
+        v.remove(0); assert!(from_items(&v).is_empty());
+    }
     /// Nothing is found in plain text, and odd input does not panic.
     #[test] fn odd_input() {
         assert!(from_text("just a line of words\nand another\n").is_none());
@@ -575,7 +764,7 @@ mod tests {
             let _ = (number(&t), value(&t), role_of(&t), dia_of(&t, true), iso_of(&t));
             let text: String = (0..rnd() % 200).map(|_| if rnd() % 12 == 0 { '\n' } else { abc[rnd() % abc.len()] }).collect();
             if let Some(g) = from_text(&text) { let (c, _) = guess(&g); let _ = records(&g, &c); }
-            let it: Vec<Item> = (0..rnd() % 40).map(|_| Item { page: 1, x: (rnd() % 500) as f64, y: (rnd() % 60) as f64, w: (rnd() % 60) as f64, h: (rnd() % 12) as f64, s: (0..rnd() % 9).map(|_| abc[rnd() % abc.len()]).collect() }).collect();
+            let it: Vec<Item> = (0..rnd() % 40).map(|_| Item { page: 1, x: (rnd() % 500) as f64, y: (rnd() % 60) as f64, w: (rnd() % 60) as f64, h: (rnd() % 16) as f64 - 4.0, s: (0..rnd() % 9).map(|_| abc[rnd() % abc.len()]).collect() }).collect();
             for g in from_items(&it) { let (c, _) = guess(&g); let _ = records(&g, &c); }
         }
     }

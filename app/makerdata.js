@@ -46,7 +46,10 @@ async function mdPdfText(buf, say) {
     for (const it of c.items) {
       if (!it.str || !it.str.trim()) continue;
       const t = mdPdfLib.Util.transform(vp.transform, it.transform), h = Math.hypot(t[2], t[3]);
-      if (!(t[0] > 0) || Math.abs(t[1]) > 0.05 * t[0]) continue; // text on its side
+      if (Math.abs(t[0]) < 0.05 * Math.abs(t[1])) { // on its side: a height below zero, see core/src/tooldata.rs
+        const up = t[1] < 0; out += [i, (up ? t[4] - h : t[4]).toFixed(2), (up ? -t[5] : -t[5] - it.width).toFixed(2), h.toFixed(2), (-it.width).toFixed(2), it.str.replace(/[\t\r\n]/g, ' ')].join('\t') + '\n'; continue;
+      }
+      if (!(t[0] > 0) || Math.abs(t[1]) > 0.05 * t[0]) continue;
       out += [i, t[4].toFixed(2), (-t[5]).toFixed(2), it.width.toFixed(2), h.toFixed(2), it.str.replace(/[\t\r\n]/g, ' ')].join('\t') + '\n'; n++;
     }
     pg.cleanup();
@@ -60,8 +63,9 @@ function mdTables(text, kind) {
   const gs = [];
   gsGet(state.W.td_find(gsPut(text), kind)).split('\n').forEach(l => {
     const f = l.split('\t'), g = gs[gs.length - 1];
-    if (f[0] === 'G') gs.push({ at: gs.length, page: +f[1], inch: +f[2], cols: [], rows: [] });
+    if (f[0] === 'G') gs.push({ at: gs.length, page: +f[1], inch: +f[2], cols: [], rows: [], xs: [], ys: [] });
     else if (f[0] === 'C') g.cols.push({ role: f[1], lo: +f[2], hi: +f[3], head: f.slice(4).join(' ') });
+    else if (f[0] === 'X' || f[0] === 'Y') { const a = f[0] === 'X' ? g.xs : g.ys; for (let i = 1; i + 1 < f.length; i += 2) a.push([+f[i], +f[i + 1]]); }
     else if (f[0] === 'R') g.rows.push(f.slice(1));
   });
   return gs;
@@ -107,7 +111,7 @@ async function mdOpen(f, redraw) {
 }
 function mdShowTables(gs, none) {
   // A page of running text or a poor scan gives rows of loose numbers too: keep the tables with something known in them.
-  const good = gs.filter(g => g.rows.length > 1 && g.cols.some(c => ['vc', 'fz', 'fn', 'rpm', 'vf', 'part', 'lcf', 'quantity'].includes(c.role)) && g.cols.filter(c => c.role !== 'skip').length > 1);
+  const good = gs.filter(g => (g.rows.length > 1 || (g.page && g.cols.length > 2 && g.cols.every(c => c.role === 'vc'))) && g.cols.some(c => ['vc', 'fz', 'fn', 'rpm', 'vf', 'part', 'lcf', 'quantity'].includes(c.role)) && g.cols.filter(c => c.role !== 'skip').length > 1);
   if (good.length) gs.splice(0, gs.length, ...good); else { const some = gs.filter(g => !g.page && g.rows.length); gs.splice(0, gs.length, ...some); }
   if (!gs.length) throw new Error(none);
   MD.grids = gs; MD.gi = 0; MD.off = {}; MD.view = 'table';
