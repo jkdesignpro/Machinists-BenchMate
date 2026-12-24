@@ -38,6 +38,7 @@ function bbRun(v, W, s) {
   if (!(e > 0)) return { err: ["Young's modulus", 'Enter E for your bar (from its maker)'] };
   const di = v.di > 0 ? v.di * k : 0, d = v.d * k, L = v.L * k;
   if (di >= d) return { err: ['Coolant hole', 'Must be smaller than the bar'] };
+  if (v.kap > 0 && !(v.kap < 180)) return { err: ['Entering angle', 'Must be under 180 degrees'] };
   const m = v.wm > 0 ? advMat(v.wm) : null, g = m ? kcGroup(m.kc) : null, kap = v.kap > 0 ? v.kap : 95;
   const re = v.re > 0 ? v.re * k : NaN, tA = (isFinite(v.ag) ? v.ag : 50) / 100;
   const fSug = W.range_pick(W.apply_factor(re, 1 / 3), W.apply_factor(re, 1 / 2), tA), fL = v.f > 0, f = fL ? v.f * k : fSug;
@@ -184,7 +185,7 @@ const TOOLS = [
 },
 {
   id: 'toollife', level: 'expert', group: 'Speeds and feeds', title: 'Tool life and cost per part',
-  desc: 'Taylor tool life (V x T^n = C), cost per part and the tool life for lowest cost. The Taylor exponent n and constant C come from your tool maker or your own shop records; BenchMate does not guess them. Leave them blank and enter a known tool life instead if you have one.',
+  desc: 'Taylor tool life (V x T^n = C), cost per part and the tool life for lowest cost. The Taylor exponent n and constant C come from your tool maker or your own shop records; BenchMate does not guess them. With n and one known tool life at the speed above, C is worked out for you. With no n, enter the known life alone for the cost per part.',
   fields: s => [
     { id: 'v', label: s === 'inch' ? 'Surface speed V' : 'Cutting speed Vc', unit: spdU(s), def: s === 'inch' ? 600 : 180 },
     { id: 'n', label: 'Taylor exponent n', unit: '', def: '' },
@@ -200,6 +201,8 @@ const TOOLS = [
   ],
   calc: (v, W, s) => {
     const rows = [];
+    // C typed in wins; otherwise one known life at the speed above gives it.
+    if (!(v.c > 0) && v.n > 0 && v.n < 1 && v.t > 0 && v.v > 0) { v = Object.assign({}, v, { c: W.taylor_constant(v.v, v.t, v.n) }); rows.push(R('Taylor constant C from the known life', v.c, spdU(s), 2)); }
     const taylor = v.n > 0 && v.n < 1 && v.c > 0;
     let life = NaN;
     if (taylor && v.v > 0) { life = W.taylor_life(v.v, v.n, v.c); rows.push(R('Tool life at this speed (Taylor)', life, 'min', 2)); }

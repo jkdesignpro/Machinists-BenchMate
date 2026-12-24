@@ -323,6 +323,11 @@ pub fn taylor_speed(t_min: f64, n: f64, c: f64) -> f64 {
     c / t_min.powf(n)
 }
 
+/// Taylor constant from one known life: `C = V T^n`. [TAY][MH]
+pub fn taylor_constant(v: f64, t_min: f64, n: f64) -> f64 {
+    if v > 0.0 && t_min > 0.0 && n > 0.0 { v * t_min.powf(n) } else { f64::NAN }
+}
+
 /// Cost per part = cycle time x machine rate + tool cost per edge x
 /// (cutting time / tool life) + material cost per part. [GIL][MH]
 /// Times in minutes, `machine_rate_per_min` in currency per minute.
@@ -786,6 +791,9 @@ mod tests {
     // Cost: cycle 3 min at 1/min, tool 5/edge, cut 2 min, life 16, material 1.5 -> 3+0.625+1.5 = 5.125.
     #[test] fn tool_life_economics() {
         close(taylor_life(200.0, 0.25, 400.0), 16.0, 1e-9);
+        // King Saud University, IE 352, 2012: 300 m/min lasts 10 min at n 0.25: C 533.48, and 191.68 m/min for 60 min
+        close(taylor_constant(300.0, 10.0, 0.25), 533.48, 0.005);
+        close(taylor_speed(60.0, 0.25, taylor_constant(300.0, 10.0, 0.25)), 191.68, 0.005);
         close(taylor_speed(15.0, 0.25, 400.0), 203.253099, 1e-6);
         close(taylor_speed(taylor_life(200.0, 0.25, 400.0), 0.25, 400.0), 200.0, 1e-9);
         close(economic_tool_life(0.25, 5.0, 1.0, 2.0), 21.0, 1e-12);

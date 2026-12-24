@@ -50,6 +50,7 @@ f1!(bar_parts_per_bar, c::bar_parts_per_bar, bar, part, cutoff, facing, remnant,
 f1!(bar_scrap_len, c::bar_scrap_len, bar, parts, per_part);
 f1!(taylor_life, c::taylor_life, v, n, c);
 f1!(taylor_speed, c::taylor_speed, t, n, c);
+f1!(taylor_constant, c::taylor_constant, v, t, n);
 f1!(cost_per_part, c::cost_per_part, cycle, rate, tool, cut, life, material);
 f1!(economic_tool_life, c::economic_tool_life, n, tool, rate, change);
 f1!(max_production_tool_life, c::max_production_tool_life, n, change);
@@ -486,6 +487,7 @@ f1!(assembly_equiv_stress, c::assembly_equiv_stress, f, as_, d0, p, d2, mu_g);
 f1!(preload_permitted, c::preload_permitted, as_, d0, d2, p, mu_g, nu, rp02);
 f1!(preload_from_proof, c::preload_from_proof, as_, sp, pct);
 f1!(nut_factor, c::nut_factor, t, f, d);
+f1!(torque_from_nut_factor, c::torque_from_nut_factor, k, f, d);
 f1!(oring_squeeze_pct, c::oring_squeeze_pct, cs, depth);
 f1!(oring_stretch_pct, c::oring_stretch_pct, id, seat);
 f1!(oring_cs_stretched, c::oring_cs_stretched, cs, id, seat);

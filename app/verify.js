@@ -44,10 +44,32 @@ const REFCHECKS = [
   { tool: 'threaddata', name: '1/4-20 UNC, class 2A', unit: 'in', pubs: 1,
     source: 'efunda, Unified screw threads (efunda.com/designstandards/screws/unified.cfm).',
     run: W => [['Major diameter max', 0.2489, 0], ['Major diameter min', 0.2408, 1], ['Pitch diameter max', 0.2164, 2], ['Pitch diameter min', 0.2127, 3]].map(([l, v, w]) => [l, v, W.un_limit(0.25, 0.05, 2, w), 0.00005]) },
-  { tool: 'threaddata', name: '1/4-20 UNC, class 2B', unit: 'in', pubs: 1,
-    source: 'efunda, Unified screw threads.',
-    run: W => [['Major diameter min', 0.25, 1], ['Pitch diameter max', 0.2224, 2], ['Pitch diameter min', 0.2175, 3], ['Minor diameter max', 0.207, 7], ['Minor diameter min', 0.196, 6]].map(([l, v, w]) => [l, v, W.un_limit(0.25, 0.05, 12, w), 0.00005,
-      w === 2 ? 'An open question: the ASME B1.1 formulas, rounded in the order that reproduces the published 2B table on its other rows, give 0.2223 here; efunda and a gauge maker\'s chart (Vermont Gage) both print 0.2224. The 0.0001 in is shown, not hidden.' : '']) },
+  { tool: 'threaddata', name: '1/4-20 UNC, class 2B', unit: 'in', pubs: 4,
+    source: 'efunda, Unified screw threads; the pitch diameter also in Vermont Gage, standard pitch diameter chart (catalogue p. 17), OSG (tap limits) and C&W Manufacturing (unified thread calculator).',
+    note: 'Tolerances are kept to six decimals and only the limits are rounded to four (the rule C&W Manufacturing states). The maximum pitch diameter is then exactly 0.222350, printed as 0.2224: BenchMate rounds an exact half to the even digit, which is what the printed tables show. It gave 0.2223 before 0.9.0.',
+    run: W => [['Major diameter min', 0.25, 1], ['Pitch diameter max', 0.2224, 2], ['Pitch diameter min', 0.2175, 3], ['Minor diameter max', 0.207, 7], ['Minor diameter min', 0.196, 6]].map(([l, v, w]) => [l, v, W.un_limit(0.25, 0.05, 12, w), 0.00005]) },
+  { tool: 'threaddata', name: '2-4 1/2 UNC, class 2A', unit: 'in', pubs: 1,
+    source: 'American Fastener, Cap screws (class 2A limits).',
+    note: 'The tolerance, 0.0095, times 0.3 is an allowance of exactly 0.00285: the table prints 0.0029, BenchMate gives 0.0028, and the limits move with it by 0.0001 in. The same rule gives the printed 0.0016 for 5/8-11 (exactly 0.00165), so no single rounding rule fits both rows.',
+    run: W => [['Major diameter max', 1.9971, 0], ['Major diameter min', 1.9751, 1], ['Pitch diameter max', 1.8528, 2], ['Pitch diameter min', 1.8433, 3]].map(([l, v, w]) => [l, v, W.un_limit(2, 1 / 4.5, 2, w), 0.00005, 'an exact half that no single rounding rule fits']) },
+  { tool: 'bolttorque', name: 'SAE Grade 5 and 8 coarse bolts: clamp load and torque', unit: '', pubs: 1,
+    source: 'Fastenal, "Torque-Tension Relationship, ASTM A307 Grade A, SAE J429 Grade 5 and 8 ... Coarse Thread", January 2016 (fastenal.com): clamp load 75 % of proof load, T = K D F with K 0.20 dry and 0.15 lubricated.',
+    run: (W, R) => [['g5', 'Grade 5', 0.25, 20, '1/4-20', 2029, 8.5, 6.3], ['g5', 'Grade 5', 0.375, 16, '3/8-16', 4940, 30.9, 23.2], ['g5', 'Grade 5', 0.5, 13, '1/2-13', 9046, 75.4, 56.5], ['g5', 'Grade 5', 0.75, 10, '3/4-10', 21322, 267, 200],
+      ['g8', 'Grade 8', 0.25, 20, '1/4-20', 2864, 11.9, 8.9], ['g8', 'Grade 8', 0.375, 16, '3/8-16', 6974, 43.6, 32.7], ['g8', 'Grade 8', 0.5, 13, '1/2-13', 12771, 106.4, 79.8], ['g8', 'Grade 8', 0.75, 10, '3/4-10', 30101, 376, 282]].flatMap(([g, gn, d, tpi, nm, clamp, dry, lub]) => {
+      const F = W.preload_from_proof(W.stress_area(d * IN_MM, IN_MM / tpi, 1), saeRow(R.fasteners, g, d).sp.value * PSI_MPA, 75), T = k => W.torque_from_nut_factor(k, F, d * IN_MM) / 1000 / NM_LBFT;
+      return [[nm + ' ' + gn + ', clamp load (lbf)', clamp, F / LBF_N, clamp * 0.001], [nm + ' ' + gn + ', torque dry (lbf ft)', dry, T(0.2), dry > 100 ? 0.6 : 0.08], [nm + ' ' + gn + ', torque lubricated (lbf ft)', lub, T(0.15), lub > 100 ? 0.6 : 0.08]]; }) },
+  { tool: 'bolttorque', name: 'Metric classes 8.8, 10.9 and 12.9: clamp load, and torque for M10', unit: '', pubs: 1,
+    source: 'Fastenal, "Torque-Tension Relationship for Metric Fasteners", January 2016 (fastenal.com): clamp load 75 % of proof load, T = K D F.',
+    run: (W, R) => {
+      const F = (cls, d, p) => W.preload_from_proof(W.stress_area(d, p, 0), isoClassRow(R.fasteners, cls, d).sp.value, 75), T = (k, f) => W.torque_from_nut_factor(k, f, 10) / 1000 / NM_LBFT;
+      return [['8.8', 6, 1, 1968], ['10.9', 6, 1, 2816], ['12.9', 6, 1, 3291], ['8.8', 10, 1.5, 5671], ['10.9', 10, 1.5, 8115], ['12.9', 10, 1.5, 9484], ['8.8', 16, 2, 15320], ['10.9', 16, 2, 21924], ['12.9', 16, 2, 25622], ['8.8', 20, 2.5, 24763], ['10.9', 20, 2.5, 34256], ['12.9', 20, 2.5, 40034]]
+        .map(([c, d, p, v]) => ['M' + d + ' ' + c + ', clamp load (lbf)', v, F(c, d, p) / LBF_N, v * 0.001])
+        .concat([['8.8', 37.2, 27.9], ['10.9', 53.2, 39.9], ['12.9', 62.2, 46.7]].flatMap(([c, dry, lub]) => [['M10 ' + c + ', torque dry (lbf ft)', dry, T(0.2, F(c, 10, 1.5)), 0.08], ['M10 ' + c + ', torque lubricated (lbf ft)', lub, T(0.15, F(c, 10, 1.5)), 0.08]])); } },
+  { tool: 'bolttorque', name: 'VDI 2230 torque table at friction 0.12', unit: 'N m', pubs: 1,
+    source: 'Technical information "Screws and nuts", pp. 1287 to 1288 (marek.eu), VDI 2230 table for a friction of 0.12 in the thread and under the head.',
+    note: 'The head size behind the table is not printed. BenchMate uses the ISO 272 width across flats and the ISO 273 medium hole, so the tolerance here is 2.5 %.',
+    run: W => [['M8 8.8 at 17.2 kN', 23.1, 8, 1.25, 13, 9, 17.2], ['M10 8.8 at 27.3 kN', 46, 10, 1.5, 16, 11, 27.3], ['M12 8.8 at 39.9 kN', 80, 12, 1.75, 18, 13.5, 39.9], ['M16 8.8 at 75.3 kN', 194, 16, 2, 24, 17.5, 75.3], ['M10 10.9 at 40.2 kN', 68, 10, 1.5, 16, 11, 40.2]].map(([l, nm, d, p, s, dh, kn]) =>
+      [l, nm, W.tightening_torque(kn * 1000, p, W.thread_basic_pitch_dia(d, p), 0.12, W.bearing_mean_dia(s, dh), 0.12) / 1000, nm * 0.025]) },
   { tool: 'fits', name: '40 mm H7/g6 (a clearance fit)', unit: 'um', pubs: 2,
     source: 'Roymech, how to use ISO tolerances (roymech.co.uk/Useful_Tables/ISO_Tolerances/how-to-use-iso-tolerances/); Wikipedia, Engineering fit (en.wikipedia.org/wiki/Slip_fit) prints H7 for 50 mm, the same size step (30 to 50 mm).',
     run: (W, R) => [['H7 hole upper deviation', 25, vFit(R, W, 40, 'H', 7, true, 0)], ['H7 hole lower deviation', 0, vFit(R, W, 40, 'H', 7, true, 1)],
@@ -134,8 +156,8 @@ async function renderVerify(el) {
     (kn ? '; ' + kn + ' known differences, explained on their line' : '') + (n - ok - kn ? '; <span class="warn">' + (n - ok - kn) + ' differ</span>' : '') + '.</p>';
   const byTool = new Map(); groups.forEach(g => { if (!byTool.has(g.t.id)) byTool.set(g.t.id, []); byTool.get(g.t.id).push(g); });
   list.innerHTML = [...byTool.values()].map(gs => {
-    const t = gs[0].t, bad = gs.some(g => g.rows.some(r => !r.ok && !r.known));
-    return '<details class="why proof"' + (bad ? ' open' : '') + '><summary>' + hesc(t.title) + ' <span class="ms">(' + gs.reduce((a, g) => a + g.rows.length, 0) + ' values)</span> ' + (bad ? '<span class="badge differs">Differs</span>' : '<span class="badge confirmed">Agrees</span>') + '</summary><div class="whyb">' +
+    const t = gs[0].t, bad = gs.some(g => g.rows.some(r => !r.ok && !r.known)), kd = gs.reduce((a, g) => a + g.rows.filter(r => r.known).length, 0);
+    return '<details class="why proof"' + (bad ? ' open' : '') + '><summary>' + hesc(t.title) + ' <span class="ms">(' + (nv => nv + (nv === 1 ? ' value' : ' values'))(gs.reduce((a, g) => a + g.rows.length, 0)) + ')</span> ' + (bad ? '<span class="badge differs">Differs</span>' : kd ? '<span class="badge review">' + kd + ' known difference' + (kd > 1 ? 's' : '') + '</span>' : '<span class="badge confirmed">Agrees</span>') + '</summary><div class="whyb">' +
       gs.map(g => '<div class="pex"><p><b>' + hesc(g.title) + '</b> <span class="ms">' + g.kind + '</span> ' + g.pubs + '</p>' + vTable(g.rows) + '<p><b>Source:</b> ' + hesc(g.source) + '</p>' + (g.note ? '<p>' + hesc(g.note) + '</p>' : '') + '</div>').join('') +
       '<p class="noprint"><button type="button" class="btn sm" data-open="' + hesc(t.id) + '">Open ' + hesc(t.title) + '</button></p></div></details>';
   }).join('');

@@ -565,6 +565,7 @@ function advTurnRun(v, W, s) {
   const fSug = fNose > 0 ? W.hold_in_range(fNose, cb[0], cb[1]) : (cb[0] > 0 && cb[1] > 0 ? W.range_pick(cb[0], cb[1], tA) : NaN), apSug = W.hold_in_range(apTab, cb[2], cb[3]);
   const fL = v.f > 0, apL = v.ap > 0, f0 = fL ? v.f * k : fSug, ap0 = apL ? v.ap * k : apSug;
   if (!(f0 > 0)) return { m, tm, entries, none: true, oo, needRe: true };
+  if (v.kap > 0 && !(v.kap < 180)) return { m, tm, entries, none: true, oo, badKap: true };
   const g = kcGroup(m.kc), mach = advMachine(v, false), kap = v.kap > 0 ? v.kap : 95;
   const args = [dmm, vc, f0, ap0, kap, g ? g[5] : 0, g && g[6] != null ? g[6] : 0, (apL ? 1 : 0) + (fL ? 2 : 0), mach.n, mach.p, mach.t, v.eta > 0 ? v.eta : 0];
   const T = i => W.advise_turn(...args, i);
@@ -940,6 +941,7 @@ TOOLS.push(
   calc: (v, W, s) => {
     const r = advTurnRun(v, W, s);
     if (!r) return [];
+    if (r.badKap) return [R('Entering angle', 'Must be under 180 degrees', '', 0)];
     if (r.none && r.other && !r.needRe) return [R('Starting figures', 'No speed table for cermet, ceramic, CBN or PCD tools is built in: type the maker\'s cutting speed for the grade (Advanced, Your own figures)', '', 0)];
     if (r.none) return [R('Starting figures', r.needRe ? 'Enter the nose radius of the tool, or type your own feed' : 'LittleMachineShop prints no turning speed for this material: type your own cutting speed (Advanced)', '', 0)];
     const inch = r.inch, k = r.k, lu = lenU(s), dpF = inch ? 4 : 3;

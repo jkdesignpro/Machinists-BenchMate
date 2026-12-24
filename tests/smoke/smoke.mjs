@@ -1489,7 +1489,7 @@ where = 'threadgauge';
   let t = [await xtol(), await mrow('plug-go'), await mrow('plug-nogo'), await mrow('ring-go'), await mrow('ring-nogo')];
   if (!/0\.0003 in 0\.0076 mm 20 threads per inch, to and including 1 1\/2 in; Thread Check Inc\., Royal Oak Gage/.test(t[0]) ||
       !/GO plug made to the smallest pitch diameter, tolerance plus 0\.2175 in 5\.5245 mm 0\.2175 in 5\.5245 mm 0\.2178 in 5\.5321 mm Chart agrees 0\.2175 in/.test(t[1]) ||
-      !/NOT GO \(HI\) plug made to the largest pitch diameter, tolerance minus 0\.2223 in .* 0\.2220 in .* 0\.2223 in .* Chart differs the chart prints 0\.2224 in; the limit worked out here is 0\.2223 in/.test(t[2]) ||
+      !/NOT GO \(HI\) plug made to the largest pitch diameter, tolerance minus 0\.2224 in .* 0\.2221 in .* 0\.2224 in .* Chart agrees 0\.2224 in/.test(t[2]) ||
       !/GO ring made to the largest pitch diameter, tolerance minus 0\.2164 in .* 0\.2161 in .* 0\.2164 in .* Chart agrees 0\.2164 in/.test(t[3]) ||
       !/NOT GO \(LO\) ring made to the smallest pitch diameter, tolerance plus 0\.2127 in .* 0\.2127 in .* 0\.2130 in .* Chart agrees 0\.2127 in/.test(t[4]))
     problems.push(`[${where}] 1/4-20 UNC class 2: ${t.join(' | ')}`);
@@ -3532,12 +3532,18 @@ where = 'phone result strip';
 await page.setViewportSize({ width: 390, height: 700 });
 await open('advmill', 300);
 await page.$eval('#main', m => { m.scrollTop = 0; });
-await page.waitForTimeout(150);
+await page.waitForFunction(() => { const s = document.querySelector('#rstrip'); return s && !s.hidden; }, null, { timeout: 5000 }).catch(() => null);
 const strip = await page.evaluate(() => { const s = document.querySelector('#rstrip'); return s && !s.hidden ? s.textContent : ''; });
 if (!/RPM/.test(strip)) problems.push(`[${where}] no result strip while the result is out of sight: "${strip}"`);
 await page.evaluate(() => document.querySelector('#main .hero').scrollIntoView());
 await page.waitForTimeout(150);
 if (await page.evaluate(() => !document.querySelector('#rstrip').hidden)) problems.push(`[${where}] the strip stays while the result is in view`);
+// a page opened wide and then made narrow (a tablet being turned) gets the strip as well
+await page.setViewportSize({ width: 1280, height: 900 });
+await open('advmill', 300);
+await page.setViewportSize({ width: 390, height: 700 });
+await page.$eval('#main', m => { m.scrollTop = 0; });
+if (!(await page.waitForFunction(() => { const s = document.querySelector('#rstrip'); return s && !s.hidden && /RPM/.test(s.textContent); }, null, { timeout: 5000 }).catch(() => null))) problems.push(`[${where}] no strip after a wide page is made narrow`);
 if ((await page.getAttribute('#search', 'placeholder')).includes('Ctrl')) problems.push(`[${where}] the search box shows the Ctrl+K hint on a phone`);
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.waitForTimeout(80);

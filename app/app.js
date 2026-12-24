@@ -916,11 +916,12 @@ function applyCompact() {
   const on = state.compactPref === 'on' || (state.compactPref === 'auto' && innerWidth < 820);
   document.body.classList.toggle('compact', on);
   const q = $('#search'); if (q) q.placeholder = on ? 'Search tools' : 'Search tools   (Ctrl+K)';
-  if (!on && typeof resultStrip === 'function') resultStrip(null);
+  // A page already open when the window turns narrow (a phone or tablet being turned) gets its result strip too.
+  if (typeof stripHero !== 'undefined') resultStrip(on ? $('#main .hero') : null);
 }
 // Phones (compact view): when the headline result is scrolled out of sight, a strip above the bottom
 // bar keeps it in view; a tap scrolls back to it. Hidden on wide screens and off tool pages.
-let stripIO = null, stripHero = null;
+var stripIO = null, stripHero = null;
 function resultStrip(hero) {
   let s = $('#rstrip');
   if (!s) { s = document.createElement('button'); s.type = 'button'; s.id = 'rstrip'; s.hidden = true; document.body.appendChild(s); s.onclick = () => { if (stripHero && stripHero.isConnected) stripHero.scrollIntoView({ block: 'center', behavior: 'smooth' }); }; }

@@ -116,20 +116,20 @@ pub fn lobe_limit_at_rpm(k: f64, zeta: f64, fn_hz: f64, ks: f64, beta_deg: f64, 
     // speed of lobe n at frequency ratio r (> 1)
     let speed = |r: f64, n: f64| { let g = sdof_frf(k, zeta, fn_hz, r * fn_hz); lobe_rpm(r * fn_hz, nt, n, lobe_phase(mu * g[0], mu * g[1])) };
     let mut best = [f64::INFINITY, f64::NAN, f64::NAN];
-    // the first lobe that reaches this speed: 60 fn / (Nt (N + 1)) < rpm
-    let mut n = (60.0 * fn_hz / (nt * rpm) - 1.0).floor().max(0.0);
-    for _ in 0..100_000 {
-        if stable_rpm(fn_hz, nt, n) < rpm {
-            let (mut lo, mut hi) = (1.0, 2.0);
-            while speed(hi, n) < rpm && hi < 1e6 { hi *= 2.0; }
-            for _ in 0..80 { let mid = (lo + hi) / 2.0; if speed(mid, n) < rpm { lo = mid; } else { hi = mid; } }
-            let r = (lo + hi) / 2.0;
-            let b = lobe_blim(ks, mu * sdof_frf(k, zeta, fn_hz, r * fn_hz)[0], nt_star);
-            if b < best[0] { best = [b, r * fn_hz, n]; }
-            // past the lowest point of a lobe the limit only rises, and higher lobes sit further past it
-            if r > r_low && b > best[0] { break; }
-        }
-        n += 1.0;
+    // Along a lobe the limit falls until r_low (the most negative real part) and rises after it, and at a
+    // fixed speed r rises with the lobe number. So only the two lobes on either side of r_low can be lowest.
+    let g = sdof_frf(k, zeta, fn_hz, r_low * fn_hz);
+    let mid_n = 60.0 * r_low * fn_hz / (nt * rpm) - lobe_phase(mu * g[0], mu * g[1]) / (2.0 * PI);
+    if !mid_n.is_finite() { return [f64::NAN; 3]; }
+    let first = mid_n.floor().max(0.0);
+    for n in [first, first + 1.0] {
+        if stable_rpm(fn_hz, nt, n) >= rpm { continue; }
+        let (mut lo, mut hi) = (1.0, 2.0);
+        while speed(hi, n) < rpm && hi < 1e6 { hi *= 2.0; }
+        for _ in 0..80 { let mid = (lo + hi) / 2.0; if speed(mid, n) < rpm { lo = mid; } else { hi = mid; } }
+        let r = (lo + hi) / 2.0;
+        let b = lobe_blim(ks, mu * sdof_frf(k, zeta, fn_hz, r * fn_hz)[0], nt_star);
+        if b < best[0] { best = [b, r * fn_hz, n]; }
     }
     if best[0].is_finite() { best } else { [f64::NAN; 3] }
 }
@@ -200,6 +200,34 @@ mod tests {
         // a slot in up milling (average angle 90): mu_x = cos(beta), mu_y = 0 ([TS13] 3.3.1)
         let m = orientation_factors(70.0, 90.0, 0.0);
         assert!(close(m[0], 70f64.to_radians().cos(), 1e-12) && close(m[1], 0.0, 1e-12));
+    }
+
+    #[test]
+    fn two_lobes_are_enough() {
+        // against every lobe tried one by one, over a wide range of speeds, teeth and damping
+        let (k, f, ks, beta, nts) = (9000.0, 900.0, 2000.0, 70.0f64, 0.75);
+        let mu = beta.to_radians().cos();
+        for &(z, nt) in &[(0.03, 3.0), (0.01, 1.0), (0.1, 6.0), (0.3, 2.0)] {
+            for i in 0..80 {
+                let rpm = 150.0 * 1.06f64.powi(i);
+                let speed = |r: f64, n: f64| { let g = sdof_frf(k, z, f, r * f); lobe_rpm(r * f, nt, n, lobe_phase(mu * g[0], mu * g[1])) };
+                let mut low = f64::INFINITY;
+                for n in 0..1500 {
+                    let n = n as f64;
+                    if stable_rpm(f, nt, n) >= rpm { continue; }
+                    let (mut lo, mut hi) = (1.0, 2.0);
+                    while speed(hi, n) < rpm && hi < 1e6 { hi *= 2.0; }
+                    for _ in 0..60 { let m = (lo + hi) / 2.0; if speed(m, n) < rpm { lo = m; } else { hi = m; } }
+                    low = low.min(lobe_blim(ks, mu * sdof_frf(k, z, f, (lo + hi) / 2.0 * f)[0], nts));
+                }
+                let b = lobe_limit_at_rpm(k, z, f, ks, beta, nts, nt, rpm)[0];
+                assert!((b - low).abs() <= 1e-6 * low, "z {z} teeth {nt} rpm {rpm}: {b} against {low}");
+            }
+        }
+        // a silly size answers at once, with the depth that is stable at every speed
+        let t = std::time::Instant::now();
+        for i in 0..900 { let b = lobe_limit_at_rpm(k, 0.03, 1e12, ks, beta, nts, 3.0, 100.0 + i as f64)[0]; assert!(close(b, lobe_critical_depth(k, 0.03, ks, beta, nts), 1e-3)); }
+        assert!(t.elapsed().as_secs() < 2);
     }
 
     #[test]
