@@ -2,7 +2,7 @@
 
 A free, open-source (AGPLv3) machinist's calculator, built to sit beside the machine. Native, offline, no account. For all machinists and all machines: mills, lathes, Swiss-type and more.
 
-**Status:** v0.8.1, an early public version: 223 tools on 187 pages. Feedback is very welcome (see *Feedback* below). The Rust formula core and the app UI run in a browser and as a native desktop app (Tauri 2) for Windows, macOS (Apple Silicon) and Linux.
+**Status:** v0.9.0, an early public version: 227 tools on 191 pages. Feedback is very welcome (see *Feedback* below). The Rust formula core and the app UI run in a browser and as a native desktop app (Tauri 2) for Windows, macOS (Apple Silicon) and Linux.
 
 **Try it in your browser:** https://jkdesignpro.github.io/Machinists-BenchMate/ (nothing to install; after the first visit it works offline, and Chrome or Edge can install it as an app). Or download the desktop app from the [Releases page](https://github.com/jkdesignpro/Machinists-BenchMate/releases).
 
@@ -13,14 +13,15 @@ A free, open-source (AGPLv3) machinist's calculator, built to sit beside the mac
 | ![Thread data with the basic profile drawing](docs/screenshots/threaddata.png) | ![G71 roughing backplot, time estimate and checks](docs/screenshots/cycg71.png) |
 
 ## How the app is organised
-- **Modes** (top bar): **Simple** shows 16 everyday tools with only their main inputs; **Advanced** shows every tool; **Expert** also opens every working, constant and evidence table. A mode never changes a calculation.
+- **Modes** (top bar): **Simple** shows 17 everyday pages (the Verification page included) with only their main inputs; **Advanced** shows every tool; **Expert** also opens every working, constant and evidence table. A mode never changes a calculation.
 - **Workspaces** (left rail): Turning, Milling, Holes and threads, Grinding, sawing and gears, Measure and inspect, Shop maths, Programming, Reference. Each opens on a page of cards. Related tools share a page with tabs.
 - **Home**: a dashboard of widgets you choose: small calculators, favourites, recent tools, pinned results, the calculator, a tip of the day.
 - **Drawings**: every calculator has a drawing in one engineering-drawing style, live and to scale where it helps, labelled with your own numbers.
 - **Calculator**: opens over any page (Alt+C) and from any number box.
 - **Every calculator**: a large main result, a drawing, linked boxes where either value can be typed, decimals, reset, copy, pin, print, a link that reopens it with the same numbers, "Formula and sources", and on a growing number of tools a published worked example to check the maths against.
 - **Machine control look**: styled as a CNC control panel, with results on readout screens and hard keys. Dark, Light or Auto theme, and an accent colour you choose from swatches or a colour picker.
-- **Compact view** for a narrow window.
+- **Compact view** for a phone or narrow window: one column, a bottom bar, and a strip that keeps the main result in sight while you type further down the page.
+- **Shop records** (kept on your device): a cut log of what worked, job time and quote, and vibration baselines; the tools inside each workspace can be put in your own order (Arrange).
 - **Search** (Ctrl+K): finds tools by name or everyday word, the sections inside guides and reference pages, and thread sizes typed straight in (M12, 1/4-20).
 
 See `docs/design.md` for the look, the shell and how a tool and its drawing are added.
@@ -33,6 +34,9 @@ Get the files from the [Releases page](https://github.com/jkdesignpro/Machinists
 - **Linux (x86_64):** `chmod +x Machinists-BenchMate_<version>_linux_x86_64.AppImage` and run it, or on Debian/Ubuntu `sudo apt install ./machinists-benchmate_<version>_amd64.deb`.
 
 Check a download against `SHA256SUMS.txt` on the release page if you like (`sha256sum -c`, or `certutil -hashfile <file> SHA256` on Windows).
+
+## Checked against published values
+Every everyday tool runs worked examples and table values that tool makers, standards and textbooks have published (Mitsubishi Materials, Keyence, Little Machine Shop, Engineers Edge, Bossard, efunda, Roymech, Mitutoyo, Carpenter, PMPA and others) and shows them beside its own answer. The **Verification** page (Reference > Checks, also in Simple mode) runs all of them live on your device: 197 of 199 values agree, and the two known differences are explained on their line. Values printed by only one publisher are marked so. Sources: `docs/sources.md`.
 
 ## Feedback
 BenchMate is checked against published sources, but it is young and there will be mistakes. Please [open an issue](https://github.com/jkdesignpro/Machinists-BenchMate/issues/new/choose):

@@ -79,10 +79,10 @@
   },
   "TRF": {
    "publisher": "TR Fastenings",
-   "title": "Tapping sizes and clearance holes",
-   "url": "https://www.trfastenings.com/Knowledge-Base/Engineering-Data/tapping-sizes-and-clearance-holes",
-   "accessed": "2026-11-10",
-   "note": "Fastener maker. One metric clearance column (recorded as medium; it matches the NBK grade 2 values); Unified close and free fit as drill names. Stated as recommendations."
+   "title": "Mechanical properties: steel screws and bolts, ISO 898-1, EN 20898-1",
+   "url": "https://www.trfastenings.com/knowledge-base/metric-screws/screws-and-bolts-mechanical-properties",
+   "accessed": "2026-12-24",
+   "note": "Fastener maker and distributor. Sp, Rp0.2 and Rm for classes 4.6 to 12.9; the size bands (16 mm and under, over 16 mm) are printed over the two 8.8 columns: Sp 580 and 600. No 9.8."
   },
   "WIKI_AF": {
    "publisher": "Wikipedia",
@@ -272,6 +272,13 @@
    "url": "https://www.eugenefast.com/Home/Page/resources/hex-nut-size-chart-dimensions",
    "accessed": "2026-11-12",
    "note": "Distributor. Width across flats and thickness as fractions for coarse-thread sizes; names ASME B18.2.2 for its inch values."
+  },
+  "BOSSARD_F004": {
+   "publisher": "Bossard",
+   "title": "Technical sheet F-004: mechanical and physical properties of bolts, screws and studs (ISO 898-1)",
+   "url": "https://media.bossard.com/-/media/bossard-group/website/documents/technical-resources/en/f-004-en.pdf",
+   "accessed": "2026-12-24",
+   "note": "Stress under proof load Sp,f by class. The two 8.8 columns read 580 and 600."
   }
  },
  "iso898": {
@@ -414,6 +421,75 @@
     "yield_min": "1100",
     "rm_min": "1220",
     "hv": "385-435"
+   }
+  },
+  "TRF": {
+   "4.6": {
+    "sp": "225"
+   },
+   "4.8": {
+    "sp": "310"
+   },
+   "5.6": {
+    "sp": "280"
+   },
+   "5.8": {
+    "sp": "380"
+   },
+   "6.8": {
+    "sp": "440"
+   },
+   "8.8 d<=16": {
+    "sp": "580",
+    "yield_min": "640",
+    "rm_min": "800"
+   },
+   "8.8 d>16": {
+    "sp": "600",
+    "yield_min": "660",
+    "rm_min": "830"
+   },
+   "10.9": {
+    "sp": "830"
+   },
+   "12.9": {
+    "sp": "970"
+   }
+  },
+  "BOSSARD_F004": {
+   "4.6": {
+    "sp": "225"
+   },
+   "4.8": {
+    "sp": "310"
+   },
+   "5.6": {
+    "sp": "280"
+   },
+   "5.8": {
+    "sp": "380"
+   },
+   "6.8": {
+    "sp": "440"
+   },
+   "8.8 d<=16": {
+    "sp": "580",
+    "yield_min": "640",
+    "rm_min": "800"
+   },
+   "8.8 d>16": {
+    "sp": "600",
+    "yield_min": "660",
+    "rm_min": "830"
+   },
+   "10.9": {
+    "sp": "830"
+   },
+   "12.9": {
+    "sp": "970"
+   },
+   "9.8": {
+    "sp": "650"
    }
   }
  },

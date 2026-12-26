@@ -3,12 +3,14 @@ name: Web version (GitHub Pages)
 # Publishes the web version of the app (the same app/ folder the desktop app wraps) to GitHub Pages,
 # so people can try BenchMate in a browser without installing anything. After the first visit it
 # works offline (service worker, scripts/gen_sw.py).
-# Runs when a release is published (the site then matches the release) or by hand.
+# Runs on every push to main (main only changes by merged, release-ready pull requests) or by hand.
+# It runs from main rather than from the release tag because the github-pages environment only lets
+# main deploy by default; a run started by a release (ref = the tag) was refused (v0.8.1).
 # One-time setup by the owner: Settings > Pages > Build and deployment > Source: GitHub Actions.
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

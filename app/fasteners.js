@@ -90,7 +90,8 @@ function saeRow(F, grade, din) {
 async function renderBoltTorque(el) {
   const R = await loadFast(el); if (!R) return;
   const W = state.W, F = R.fasteners, srcs = F.sources, opts = threadOptions(R), inch = inMode();
-  const m = FMEM.tq || (FMEM.tq = { key: 'M10x1.5', d: 10, p: 1.5, sys: 'metric', grade: '8.8', method: 'vdi', nu: 0.9, pct: '', fknown: '', mug: '', muk: '', head: 'hex', dw: '', dh: '', rp: '', sp: '' });
+  const m = FMEM.tq || (FMEM.tq = { key: 'M10x1.5', d: 10, p: 1.5, sys: 'metric', grade: '8.8', method: 'vdi', nu: 0.9, pct: '', fknown: '', mug: '', muk: '', head: 'hex', dw: '', dh: '', rp: '', sp: '', kf: '' });
+  if (m.kf === undefined) m.kf = '';
   if (m.u !== state.sys) { Object.assign(m, { u: state.sys, dw: '', dh: '', fknown: '', rp: '', sp: '' }); }
   const gradeOpts = [['4.6', 'ISO 4.6'], ['4.8', 'ISO 4.8'], ['5.6', 'ISO 5.6'], ['5.8', 'ISO 5.8'], ['6.8', 'ISO 6.8'], ['8.8', 'ISO 8.8'], ['9.8', 'ISO 9.8'], ['10.9', 'ISO 10.9'], ['12.9', 'ISO 12.9'], ['g2', 'SAE J429 Grade 2'], ['g5', 'SAE J429 Grade 5'], ['g8', 'SAE J429 Grade 8'], ['a574', 'ASTM A574 socket head'], ['custom', 'Other: enter strengths']];
   const sU = inch ? 'ksi' : 'MPa', fU = inch ? 'lbf' : 'kN';
@@ -108,6 +109,7 @@ async function renderBoltTorque(el) {
     fld('Preload', numIn('qf', m.fknown), fU, 'mknown') +
     fld('Thread friction muG (required)', numIn('qmg', m.mug, 'e.g. class B 0.08-0.16'), '') +
     fld('Head / nut friction muK (required)', numIn('qmk', m.muk, 'e.g. class B 0.08-0.16'), '') +
+    fld('Or a nut factor K (short method, optional)', numIn('qkf', m.kf, 'e.g. 0.20 dry, 0.15 lubricated'), '') +
     fld('Bearing face under the head', sel('qh', [['hex', 'Hex head or nut (dw = width across flats)'], ['shcs', 'Socket head cap screw (dw = head diameter)'], ['custom', 'Enter dw']], m.head)) +
     fld('Bearing face outside diameter dw', numIn('qdw', m.dw, 'from the table'), uLen()) +
     fld('Clearance hole dh', numIn('qdh', m.dh, 'from the table'), uLen()) +
@@ -172,7 +174,7 @@ async function renderBoltTorque(el) {
     return w.length ? '<br><span class="warn">Publishers differ, ' + rEsc(w.join('; ')) + '. The first is used; check the value against your fastener\'s certificate or enter it with Other.</span>' : '';
   }
   function upd() {
-    Object.assign(m, { key: g('qk').value, grade: g('qg').value, method: g('qm').value, nu: g('qnu').value, pct: g('qpct').value, fknown: g('qf').value, mug: g('qmg').value, muk: g('qmk').value, head: g('qh').value, dw: g('qdw').value, dh: g('qdh').value, rp: g('qrp').value, sp: g('qsp').value });
+    Object.assign(m, { key: g('qk').value, grade: g('qg').value, method: g('qm').value, nu: g('qnu').value, pct: g('qpct').value, fknown: g('qf').value, mug: g('qmg').value, muk: g('qmk').value, head: g('qh').value, dw: g('qdw').value, dh: g('qdh').value, rp: g('qrp').value, sp: g('qsp').value, kf: g('qkf').value });
     show('gcust', m.grade === 'custom'); show('mvdi', m.method === 'vdi'); show('mproof', m.method === 'proof'); show('mknown', m.method === 'known');
     const t = thread(), out = $('#qres', el);
     if (!(t.d > 0 && t.p > 0 && t.p < t.d)) { out.innerHTML = '<div class="res"><table><tr><td class="warn">Enter the thread size.</td></tr></table></div>'; return; }
@@ -210,6 +212,8 @@ async function renderBoltTorque(el) {
       if (!(fk > 0)) how = 'Enter the preload.'; else Fp = inch ? fk * LBF_N : fk * 1000;
     }
     if (isFinite(Fp)) rows.push(['Preload F', force(Fp)]);
+    const kf = parseFloat(m.kf);
+    if (isFinite(Fp) && kf > 0) rows.push(['<b>Torque by the short method, T = K D F</b>', torque(W.torque_from_nut_factor(kf, Fp, t.d)) + '<br><span class="ms">K gathers all the friction in one number. Fastenal (charts of January 2016) uses 0.20 dry, 0.15 lubricated and 0.13 with its Ecoguard coating, at 75 % of proof load.</span>']);
     const dkm = W.bearing_mean_dia(dw, dh);
     rows.push(['Mean head bearing diameter DKm = (dw + dh)/2', isFinite(dkm) ? len(dkm) + ' <span class="ms">dw ' + (m.dw !== '' ? 'as entered' : dwT ? rEsc(dwT[1]) : '-') + '; dh ' + (m.dh !== '' ? 'as entered' : lk.dh ? rEsc(lk.dh[1]) : '-') + '</span>' : '<span class="warn">enter dw and dh</span>']);
     if (isFinite(Fp) && mug >= 0 && muk >= 0 && isFinite(dkm)) {
@@ -228,7 +232,7 @@ async function renderBoltTorque(el) {
   }
   $('#qsrc', el).innerHTML = srcNote(F, ['FVA', 'HAMEEDI', 'BOSSARD_VDI', 'BOSSARD_F044', 'MAREK']);
   g('qk').onchange = () => { setCustom(); upd(); };
-  ['qd', 'qp', 'qnu', 'qpct', 'qf', 'qmg', 'qmk', 'qdw', 'qdh', 'qrp', 'qsp'].forEach(id => g(id).oninput = upd);
+  ['qd', 'qp', 'qnu', 'qpct', 'qf', 'qmg', 'qmk', 'qkf', 'qdw', 'qdh', 'qrp', 'qsp'].forEach(id => g(id).oninput = upd);
   ['qs', 'qg', 'qm', 'qh'].forEach(id => g(id).onchange = upd);
   setCustom(); upd();
 }

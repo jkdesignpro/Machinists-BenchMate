@@ -167,9 +167,11 @@ All accessed 2026-11-11. Inch fractions are stored as exact decimals; consensus 
     - 1 3/4-5: minimum printed 1.534, where the basic minor diameter is 1.53349; the maximum agrees.
   - **Pitch diameter.** TD2 = 1.3 x the *unrounded* 2A tolerance, added to E rounded to 0.0001. This reproduces 69 rows.
     - BenchMate previously applied the factor to the rounded 2A tolerance, which was 0.0001 in off in 20 rows; this is now corrected.
-    - 1/4-20 and 1 7/8-8 sit on a rounding tie and are 0.0001 in off.
+    - 1/4-20 and 1 7/8-8 sit on a rounding tie. Since 0.9.0 tolerances (the 2A tolerance and the class factor's product) are kept to six decimals, the allowance to four, only the limits are rounded to four, and an exact half goes to the even digit; both then agree with the printed 0.2224 and 1.8038, and all 71 usable rows are reproduced.
+    - Source for the six decimals: C&W Manufacturing, unified thread calculator (https://cw-mfg.com/resources/unified-thread-calculator, read 2026-12-24, citing ASME B1.1-2003): "the class 2A pitch diameter tolerance is kept to six decimal places and only the final limits are rounded to four". Rounding an exact half to the even digit is inferred from the printed tables (1/4-20 2B .222350 as .2224, 6-32 3B .120450 as .1204, 1-8 2A .910050 as .9100); no free source was found that states it.
+    - 2-4.5 2A (American Fastener) is still 0.0001 in off: the allowance is exactly .00285, printed .0029, while 5/8-11 (.00165) is printed .0016. An older test let this pass with a tolerance of 0.00015 in; it is now exact and pins this row.
     - 3 rows are digit errors in the table.
-  - **Classes 1A, 3A, 1B and 3B** use the standard's class factors and have not been compared with a published table; the app marks them "not checked". The 1B and 3B minor limits are not computed.
+  - **Classes 1A, 3A, 1B and 3B** use the standard's class factors. The 3A and 3B pitch limits agree with a gauge maker's chart for 15 sizes; the 3A major limits, 1A and 1B have not been compared with a published table, and the app says so. The 1B and 3B minor limits are not computed.
 - **Other ISO metric classes** (4h, 6e, 6f, 6h, 8g, 5H, 6G, 7H) are computed from the same ISO 965-1 formulas and are not checked against a published table. The app says so.
 
 ### ISO limits and fits
@@ -491,7 +493,7 @@ All accessed 2026-11-12.
 Findings:
 - **X tolerance on pitch diameter.** Thread Check and Royal Oak print the same value in every cell both have. Only Thread Check prints the 27 threads per inch row and the 8 to 12 in column: those cells are marked single-source. The text of Thread Check's PDF runs the columns together; each row was placed by counting its values, and the placing agrees with Royal Oak's table, which keeps its columns. Thread Check's X table prints "4 1/4" where its W table and Royal Oak print 4 1/2: read as 4 1/2.
 - **Which side the tolerance lies on** (two makers and both charts): GO plug plus, NOT GO plug minus, GO ring minus, NOT GO ring plus. A reading of Vermont Gage's "Fixed Limit Thread Gages" leaflet gave "plus" for the GO ring; its own chart prints "GO = -" for rings, and the leaflet reading is not used.
-- **The chart against the core's thread limits.** 15 sizes by 7 columns (GO basic, NOT GO 2B and 3B, ring GO and NOT GO for 2A and 3A). 102 of 105 values agree. Three differ by 0.0001 in: 6-32 3B maximum (core 0.1205, chart 0.1204, two makers), 1/4-20 2B maximum (core 0.2223, chart 0.2224, two makers; this is the open rounding question already on the list) and 1/2-13 3A minimum (core 0.4462, chart 0.4463, one maker). The core is not changed: the page shows the chart's figure beside the core's with a "Chart differs" mark, and a core test pins the three so that any change shows up. This is also the first comparison of the 3A and 3B limits with a published table.
+- **The chart against the core's thread limits.** 15 sizes by 7 columns (GO basic, NOT GO 2B and 3B, ring GO and NOT GO for 2A and 3A). All 105 values agree since 0.9.0 (102 before: 6-32 3B maximum, 1/4-20 2B maximum and 1/2-13 3A minimum were 0.0001 in off). This is also the first comparison of the 3A and 3B limits with a published table.
 - **Not included:** ISO metric gauges (ISO 1502: no public table of the gauge tolerances could be read), setting plugs and W tolerances, wear limits, major and minor diameters of the members, classes 1A and 1B.
 
 ## Rolled thread blank (`data/refdata/rollblank-evidence.json`, `core/src/threads.rs`, `app/refdata3.js`)
@@ -609,7 +611,7 @@ Cited by the edition the publishers name; not checked on a catalogue page:
 ### Findings
 - **Torque formula.** FVA and Hameedi and Völgyi print the same VDI 2230 relation, MA = F (0.16 P + 0.58 d2 muG + DKm/2 muK); 0.58 is 1/(2 cos 30 deg) rounded. The core reproduces the marek table (M8 to M16, muG = muK) within 2.5 % using ISO 273 medium holes and ISO across flats for DKm. The permitted preload uses the fully plastic section modulus pi d0^3/12, consistent with the 3/2 factor in R13; M10 8.8 at mu 0.12 gives 29.6 kN.
 - **Friction is never defaulted.** Bossard's classes A to E are shown as cited ranges; both friction fields start empty and the tool waits for them.
-- **ISO 898-1 class 8.8 proof stress disagrees.** For d up to 16 mm: Mutual 600, Westfield 660, Optimas 580 MPa. Over 16 mm: Westfield 580, Optimas 600. The tool lists all of them when 8.8 is chosen and tells the user to check their certificate or enter the value.
+- **ISO 898-1 class 8.8 proof stress (corrected 2026-12-24).** 580 MPa up to 16 mm and 600 MPa over 16 mm: TR Fastenings (labels printed over the columns, https://www.trfastenings.com/knowledge-base/metric-screws/screws-and-bolts-mechanical-properties), Bossard F-004 (https://media.bossard.com/-/media/bossard-group/website/documents/technical-resources/en/f-004-en.pdf) and Optimas; the clamp loads in Fastenal's metric torque chart (January 2016) follow from the same two values for M6 to M20. Mutual prints 600 for all sizes and Westfield 660 / 580; both stay listed as outliers. Before 0.9.0 the tool used the first printed value (600 and 580), so preload from percent of proof load was 3.4 % high up to M16 and 3.3 % low above.
 - **Metric clearance holes.** For M12, M14 and M16 medium, NBK and TR print 13.5 / 15.5 / 17.5 mm, Optimas and Fractory 14 / 16 / 18. Coarse differs too (NBK 14.5 / 16.5 / 18.5 against 15 / 17 / 19). Fractory alone prints M3 3.35, M6 6.5, M2.5 2.8 and M30 32. All shown.
 - **Inch close-fit clearance.** MSC (decimals) and TR (drill names) differ at every size from #2 to 3/8 and at 1 1/4 and 1 1/2; both shown.
 - **Metric counterbores.** MSC (ASME B18.3.1M) and MISUMI (JIS B 1176) differ at every size by 0.25 to 1.5 mm; both shown, with MISUMI's depths.
@@ -1846,3 +1848,48 @@ All wording is BenchMate's own. A statement with fewer than two independent publ
 - UNR external minor diameter limits: no public formula or table beyond ASME B1.1 itself (engineersedge forum, AMESweb read).
 - Involute spline fit class tolerances (ANSI B92.1, ISO 4156): only the standards and Machinery's Handbook print them; Kroczak and Dudziak, WCE 2011 (https://www.iaeng.org/publication/WCE2011/WCE2011_pp2361-2363.pdf) names the fit classes but gives no deviations.
 - MJ thread profile: only the paywalled SAE MA1370 / ISO 5855.
+
+## Additions in 0.9.0, accessed 2026-12-24
+Every page below was read on 2026-12-24. Values printed by only one publisher are marked so on the Verification page ("one publisher, to be verified").
+
+### Worked examples on the everyday tools (`proof` in `app/tools.js`)
+- Mitsubishi Materials, turning formulas: https://mmc-carbide.com/en_jp/technical_information/formula/tec_turning_formula (cutting speed 50 mm at 700 rpm = 110 m/min; feed 120 mm/min at 500 rpm = 0.24 mm/rev; cut time 100 mm at 0.2 mm/rev and 1000 rpm = 0.5 min; finish 0.8 mm nose at 0.2 mm/rev = 6.25 um). Works with pi = 3.14.
+- Mitsubishi Materials, milling formulas: https://www.mmc-carbide.com/us/technical_information/formula/tec_milling_formula (5 in at 350 rpm = 457.9 SFM; 125 mm at 350 rpm = 137.4 m/min; 10 teeth, 500 rpm, 20 in/min = 0.004 in per tooth; 500 mm/min = 0.1 mm per tooth).
+- Keyence, turning formulas: https://keyence.com/ss/products/measure-sys/machining/formula/cutting.jsp (60 mm at 500 rpm = about 94 m/min; 150 mm/min at 600 rpm = 0.25 mm/rev; 120 mm at 0.2 mm/rev and 1100 rpm = 0.55 min; 0.5 mm nose at 0.1 mm/rev = 2.5 um).
+- Keyence, milling formulas: https://keyence.com/ss/products/measure-sys/machining/formula/milling.jsp (100 mm at 400 rpm = 125.6 m/min; 450 mm/min, 10 teeth, 600 rpm = 0.075 mm per tooth; 0.2 mm, 8 teeth, 600 rpm = 960 mm/min).
+- Little Machine Shop, three-wire method: https://littlemachineshop.com/instructions/threewiremethod.pdf (1/2-13, 0.045 in wires, M = 0.5112, E = 0.4428).
+- Engineers Edge, measuring pitch diameters: https://engineersedge.com/mechanical,045tolerances/measuring_pitch_diameters_14259.htm (best wire 0.57735 P; 13 TPI 0.0444 in, 20 TPI 0.0289 in).
+- J. Nilsson, machine shop tutorials, 6 hole pattern: https://jonilsson.github.io/machine-shop-tutorials/bolt_circles/6_hole_pattern (127 mm / 5 in bolt circle).
+- CNCCookbook, GD&T true position: https://cnccookbook.com/gdt-true-position (0.0015 in in X and Y = 0.004243; 0.25 = 0.7071).
+
+### Worked examples on gears, cutting, sheet metal and mechanics (`app/proofs.js`)
+- KHK, Gear Technical Reference: table 4.1 (standard spur gears), 4.3 (profile shifted), 4.9 (profile shifted helical), 4.23 (worm pair) and the span measurement example.
+- MESYS AG, online gear calculation (calc.mesys.ch): measurement over pins and span at both limits of its example.
+- Mitsubishi Materials: "Cutting power for turning" and "Formulas for drilling" (mmc-carbide.com).
+- University of Florida: EML2322L "Drilling and milling speeds and feeds" and the MAE design lab page "Speeds and Feeds" (examples 1B and 2B).
+- J. Badger, "Origins of chatter", Cutting Tool Engineering, 15 April 2011. Xometry, "Taper". Engineers Edge, Marin surface factors. Omni Calculator, "Bend allowance".
+- S. Benson, "Sheet metal bending calculation basics", The Fabricator, 9 November 2012. King Saud University, IE 352 sample question, 16 May 2012 (Taylor tool life).
+- U.S. Tsubaki, "Chain drive selection". Sciencing, "How to calculate planetary gear ratio". Wikipedia, "Johnson's parabolic formula".
+- No published worked example found for: coolant concentration, beams, columns with a load, end mill deflection, chip thinning (Dapra prints rounded factors only).
+
+### Table checks (`app/verify.js`)
+- Bolt torque: Fastenal "Torque-Tension Relationship" charts, inch and metric (January 2016), and the VDI 2230 table; the same three are named on the Verification page.
+- M10 x 1.5 6g: AmesWeb https://amesweb.info/Screws/metric-external-thread-dimensions-chart.aspx, Bossard F-079 https://www.bossard.com.cn/-/media/bossard-group/website/documents/technical-resources/en/f-079-en.pdf, Wikipedia https://en.wikipedia.org/wiki/ISO_965. 6H: Bossard only (BenchMate's own table also has CDE and Ganter).
+- 1/4-20 2A and 2B: efunda https://www.efunda.com/designstandards/screws/unified.cfm. The 2B maximum pitch diameter (0.2224, also Vermont Gage and OSG) agrees since 0.9.0: see the rounding rule under Thread limits above.
+- ISO fits: Roymech https://www.roymech.co.uk/Useful_Tables/ISO_Tolerances/how-to-use-iso-tolerances/ (40 H7/g6, 110 H11 and e9, 300 K7, 1300 E7 and e7) and Wikipedia https://en.wikipedia.org/wiki/Slip_fit (50 H8/f7, H7/k6, H7/p6).
+- Hardness: Mitutoyo Bulletin 2059(2) https://mitutoyo.com/webfoo/wp-content/uploads/2059_Hardness_Tester_Conv_PG.pdf and the same chart at https://web.mst.edu/jthomas/classes/2211/lessons/hardness/assignment/mitutoyo_hardness_chart.pdf (ASTM E140 based). BenchMate's table is ISO 18265; HB at HRC 50 differs (481 against 487.6), shown side by side. Tensile strength is not compared (ASTM A370 and ISO 18265 use different conversions).
+- Steel bar weight: Carpenter https://www.carpentertechnology.com/hubfs/PDFs/WeightofBarSteelPerLinealFoot.pdf and PMPA https://www.pmpa.org/wp-content/uploads/2022/05/CC-106-Weights-of-Bars.pdf (489.6 lb/ft3).
+- Sine bar: LibreTexts, Manufacturing Processes 4-5, Unit 3 https://workforce.libretexts.org/Bookshelves/Manufacturing/Manufacturing_Processes_4-5_(Virasak)/01%3A_Milling_Machines/01.4%3A_Unit_3%3A_Sine_Bar (one publisher).
+- Not used: icscuttingtools tap drill page (calculator only, no printed example); Engineers Edge tap drill page (formula, no example); Sandvik formula pages (rendered by script, nothing readable).
+
+### Vibration (`core/src/vibration.rs`, `app/vibration.js`)
+- Newport, vibration control unit conversion: https://www.newport.com/t/vibration-control-unit-conversion-charts-and-constants (V = 6.28 f D, A = 0.0163 f V, V = 61.4 A / f; RMS = 0.707 peak; peak to peak = 2 peak; 1 g = 9.807 m/s2).
+- Arup, Strutt vibration converter: https://strutt.arup.com/help/Vibration/VibrationConvert.htm (v = 2 pi f d, a = (2 pi f)^2 d).
+- The Modal Shop, why shake at 159.2 Hz: https://www.modalshop.com/rental/learn/vibration/why-shake-at-159-hz (9.81 m/s2 = 9.81 mm/s = 9.81 um at 159.2 Hz; 1 g = 1 in/s at 61.4 Hz).
+- G. Heinzel, A. Ruediger, R. Schilling, Spectrum and spectral density estimation by the DFT (2002): https://holometer.fnal.gov/GH_FFT.pdf (Hann NENBW = 1.5 bins, section 8.2; V rms = V pk / sqrt 2).
+- Siemens, window correction factors: https://community.sw.siemens.com/articles/en_US/Knowledge/window-correction-factors (Hann amplitude factor 2.00, energy factor 1.63, which is sqrt(8/3), the same 1.5 bins).
+- ifm, fundamentals of vibration and MathWorks convertVibration were read; nothing beyond the above was taken.
+- Severity zones (ISO 20816) are not public and are not used: the page compares with the user's own baseline.
+
+### Job time and quote (`core/src/quote.rs`)
+Shop arithmetic with the user's own times and rates; markup (profit on cost) and margin (profit on price) as defined in the module. No external values.

@@ -120,6 +120,8 @@ Stage 4 of the plan (0.6.0 to 0.8.0) is to bring this to 90 % or more: 329 more 
 
 **Update (branch `claude/fasteners`, 2026-11-11):** batch B1 and part of B2 are built (bolt grades, bolt torque and preload, socket head cap screws with counterbores, clearance holes, spanner sizes, T-slots, keys, O-ring glands, bearing L10). U71, MH199, MH205, MH206, MH251, ED68, BB3, BB16, BB43, BB48 done; MH112, MH198, MH200, MH202, MH204, MH210, MH212, MH285, MH288, MH294, ED65, ED71, BB5, BB44, BB49 partial. Still missing from B1/B2: thread engagement length, wrench clearances, helical inserts, pins, retaining rings, Woodruff keys, bearing fits. Summary counts recounted from the rows after merging `claude/calcs-3` and `claude/gdt-3`.
 
+**Update (0.9.0, branch `claude/round-090`, 2026-12-24):** U27 (vibration check) and U108 (arrange the tools inside a workspace) are done; U11 now takes arcs (since 0.8.0) but still no CAD or DXF input. Summary counts above are not recounted for this update.
+
 **Update (branch `claude/calcs-3`, 2026-11-10):** batches A7, A8 and A9 are built: U4, U5, U9, U10, U16, U19-U23, U26, U55, U56, U57, U59, U60, U90 and MH149 done; U32, MH163, MH166, MH167, MH169 and BB60 partial. Not built: U58 (cylindricity from RPM) and U27 (vibration sensor). Summary counts recounted from section 1.
 
 **Update (branch `claude/measure-maths`, 2026-11-11):** batches A13 (except SHCS holes, done on `claude/fasteners`, and the knurl calculator), B7 (shop maths), part of B5 (ISO 2768-1, micrometer and vernier reading, measurement over balls and rolls) and part of B11 (drawing abbreviations) are built. U68, U70, U79, U80, MH1, MH2, MH10, MH12, MH15, MH18, MH44, MH76, MH82, MH303-MH305, ED13, BB31-BB34, BB70, BB79 done; MH3, MH9, MH11, MH16, MH19, MH24, MH84, MH86, MH92, MH256, MH301, MH306, ED3, ED10 partial. Not built: ANSI B4.1 fits (MH77), j/J deviations (U61, MH79), weld symbols (ED86). Summary counts recounted from all rows.
@@ -203,7 +205,7 @@ Store list is the fuller of the two store lists.
 | U8 | Lathe taper G-code / taper programming | done | `cyctaper` |  |
 | U9 | Boring bar deflection | done | `boringbar` | Work material, sliders, damped bar option, limit card and live bent-bar drawing added in 0.3.0 |
 | U10 | C-axis rotational feed converter | done | `caxis` |  |
-| U11 | Lathe cycle generator, CAD profile to canned cycles (G71/G70 style) | partial | `cycg71` | Straight lines only, type I only, typed point list; no arcs and no CAD or DXF input |
+| U11 | Lathe cycle generator, CAD profile to canned cycles (G71/G70 style) | partial | `cycg71` | Lines and arcs (G02/G03 R, since 0.8.0), type I only, typed point list; no CAD or DXF input |
 | U12 | Lathe surface finish | done | `finish` |  |
 
 ### Milling
@@ -229,7 +231,7 @@ Store list is the fuller of the two store lists.
 | # | Item | Status | BenchMate | What's missing |
 |---|---|---|---|---|
 | U26 | Chatter listener (microphone, stable speeds from lobes, mill and lathe) | done | `chatter` |  |
-| U27 | Vibration check (device sensor) | missing |  | Needs a device vibration sensor; desktop first, so a phone build or a USB sensor |
+| U27 | Vibration check (device sensor) | done | `vibcheck` | 0.9.0: the device's motion sensor where there is one, a CSV from any accelerometer or data logger, or a typed reading; band levels, peaks and spindle harmonics; compared with the user's own baseline |
 
 ### Drilling and tapping
 
@@ -350,7 +352,7 @@ Store list is the fuller of the two store lists.
 | U105 | Adjustable decimal precision | done | `app.js` | More and fewer decimal places on each calculator (remembered per tool); 0.7.0: one setting for all calculators in the display menu |
 | U106 | Favourites | done | `app.js` (star button, Home widget) |  |
 | U107 | Home dashboard | done | `dashboard.js` |  |
-| U108 | Arrange menu (reorder) | partial | `dashboard.js`, `app.js` | Home widgets can be reordered and resized; the side panel's favourites and workspaces can be arranged (0.8.0); the tools inside a workspace keep their order |
+| U108 | Arrange menu (reorder) | done | `dashboard.js`, `app.js` | Home widgets can be reordered and resized; the side panel's favourites and workspaces can be arranged (0.8.0); the tools inside each workspace section too (0.9.0, Arrange on the workspace page or in the side panel) |
 | U109 | Tool library (save tools, one-tap fill) | done | `toollib` |  |
 | U110 | Offline use | done | `sw.js` | Runs with no network calls; the desktop app (Tauri) bundles it, and from 0.8.0 the web version stores itself (service worker) and opens offline; a manifest is included (no icon yet, so no install prompt) |
 | U111 | Web app / link to desktop | partial |  | BenchMate is a web app and a desktop app; no phone-to-desktop link |

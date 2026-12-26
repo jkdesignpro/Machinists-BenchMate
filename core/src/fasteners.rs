@@ -166,6 +166,14 @@ pub fn preload_from_proof(as_: f64, sp: f64, pct: f64) -> f64 {
     as_ * sp * pct / 100.0
 }
 
+/// Tightening torque from a nut factor, `T = K D F` (the short method), in
+/// the units of `f` times the units of `d`. K gathers all the friction in one
+/// number; Fastenal prints 0.20 dry, 0.15 lubricated and 0.13 with a wax type
+/// top coat with its torque and clamp load charts (January 2016).
+pub fn torque_from_nut_factor(k: f64, f: f64, d: f64) -> f64 {
+    if k > 0.0 && f >= 0.0 && d > 0.0 { k * f * d } else { f64::NAN }
+}
+
 /// Nut factor K of the short formula `T = K F d` that gives the same torque.
 pub fn nut_factor(t: f64, f: f64, d: f64) -> f64 {
     t / (f * d)
@@ -349,6 +357,28 @@ mod tests {
         case(16.0, 2.0, 24.0, 17.5, 75.3, 194.0);
         case(10.0, 1.5, 16.0, 11.0, 40.2, 68.0);
         case(8.0, 1.25, 13.0, 9.0, 17.2, 23.1);
+    }
+
+    /// Fastenal, "Torque-Tension Relationship" charts, January 2016: clamp load
+    /// 75 % of proof load and T = K D F in ft lbf at K 0.13 / 0.15 / 0.20.
+    /// SAE J429 Grade 5 (85 ksi proof) and 8 (120 ksi), coarse thread; property
+    /// class 8.8 (580 MPa), 10.9 (830) and 12.9 (970), M10.
+    #[test] fn nut_factor_vs_fastenal_charts() {
+        let g5 = [(0.25, 20.0, 2029.0, 5.5, 6.3, 8.5), (0.3125, 18.0, 3342.0, 11.3, 13.1, 17.4), (0.375, 16.0, 4940.0, 20.1, 23.2, 30.9), (0.5, 13.0, 9046.0, 49.0, 56.5, 75.4), (0.75, 10.0, 21322.0, 173.0, 200.0, 267.0)];
+        let g8 = [(0.25, 20.0, 2864.0, 7.8, 8.9, 11.9), (0.3125, 18.0, 4719.0, 16.0, 18.4, 24.6), (0.375, 16.0, 6974.0, 28.3, 32.7, 43.6), (0.5, 13.0, 12771.0, 69.2, 79.8, 106.4), (0.75, 10.0, 30101.0, 245.0, 282.0, 376.0)];
+        for (rows, sp) in [(g5, 85_000.0), (g8, 120_000.0)] {
+            for (d, tpi, clamp, a, b, c) in rows {
+                let f = preload_from_proof(stress_area_unified(d, 1.0 / tpi), sp, 75.0);
+                rel(f, clamp, 0.001);
+                for (k, t) in [(0.13, a), (0.15, b), (0.20, c)] { close(torque_from_nut_factor(k, f, d) / 12.0, t, if t > 100.0 { 0.6 } else { 0.08 }); }
+            }
+        }
+        for (sp, clamp, a, b, c) in [(580.0, 5671.0, 24.2, 27.9, 37.2), (830.0, 8115.0, 34.6, 39.9, 53.2), (970.0, 9484.0, 40.4, 46.7, 62.2)] {
+            let f = preload_from_proof(stress_area_iso(10.0, 1.5), sp, 75.0) / 4.448_221_615;
+            rel(f, clamp, 0.001);
+            for (k, t) in [(0.13, a), (0.15, b), (0.20, c)] { close(torque_from_nut_factor(k, f, 10.0 / 25.4) / 12.0, t, 0.08); }
+        }
+        assert!(torque_from_nut_factor(0.0, 1.0, 1.0).is_nan());
     }
 
     #[test] fn torque_parts_add_up_and_invert() {

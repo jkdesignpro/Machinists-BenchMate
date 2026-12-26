@@ -469,6 +469,13 @@ async function renderSurface(el) {
 
 // ------------------------------------------------------------------ hardness conversion
 const HSCALES = [['hv', 'Vickers HV'], ['hb', 'Brinell HB'], ['hrc', 'Rockwell C (HRC)'], ['hrb', 'Rockwell B (HRB)'], ['hra', 'Rockwell A (HRA)'], ['uts', 'Tensile strength']];
+// The two table rows either side of x on scale k, from the values both publishers print (used by the
+// hardness page and by the Verification page, so both use one rule).
+function hardBracket(T, k, x) {
+  const rows = T.rows.filter(r => r[k] && r[k].status === 'confirmed').map(r => ({ r, x: r[k].value }));
+  for (let i = 0; i < rows.length - 1; i++) if (rows[i].x <= x && x <= rows[i + 1].x) return { rows, lo: rows[i], hi: rows[i + 1] };
+  return { rows, lo: null, hi: null };
+}
 async function renderHardness(el) {
   const R = await loadRef(el); if (!R) return;
   const W = state.W, T = R.hardness; if (!T) { el.textContent = 'Hardness data not built.'; return; }
@@ -535,9 +542,7 @@ async function renderHardness(el) {
     if (!(raw > 0)) { out.innerHTML = ''; chart(NaN); return; }
     const x = k === 'uts' && inMode() ? raw * KSI : raw; m.v = k === 'uts' && inMode() ? x : raw;
     // interpolate only on values both publishers print
-    const rows = T.rows.filter(r => r[k] && r[k].status === 'confirmed').map(r => ({ r, x: r[k].value }));
-    let lo = null, hi = null;
-    for (let i = 0; i < rows.length - 1; i++) if (rows[i].x <= x && x <= rows[i + 1].x) { lo = rows[i]; hi = rows[i + 1]; break; }
+    const { rows, lo, hi } = hardBracket(T, k, x);
     if (!lo) { chart(NaN); out.innerHTML = '<div class="res"><span class="warn">Outside the published table for ' + rEsc(HSCALES.find(s => s[0] === k)[1]) + ' (' + fx(rows[0].x, 1) + ' to ' + fx(rows[rows.length - 1].x, 1) + '). No conversion given.</span></div>'; return; }
     chart(k === 'hv' ? x : W.lerp(x, lo.x, lo.r.hv.value, hi.x, hi.r.hv.value));
     const res = HSCALES.filter(([f]) => f !== k && isOn(f)).map(([f, n]) => {

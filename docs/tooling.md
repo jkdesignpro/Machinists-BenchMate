@@ -40,7 +40,7 @@ Checks (tests in `core/src/tooling.rs`): USCTI's 1/4-20 GH5 max 0.2200 and GL3 m
 
 USCTI's M6 x 1 example uses a basic pitch diameter of 5.530 mm in its sums while its text says 5.350 mm (ISO 724: 5.350). The test keeps its arithmetic; BenchMate uses the ISO formula.
 
-Found while checking: BenchMate's class 2B maximum pitch diameter for 1/4-20 is 0.2223 in, OSG prints 0.2224 in. That comes from the existing Thread data formulas (`un_limit`), not from this batch, and was not changed here.
+Found while checking: BenchMate's class 2B maximum pitch diameter for 1/4-20 is 0.2223 in, OSG prints 0.2224 in. That comes from the existing Thread data formulas (`un_limit`), not from this batch, and was not changed here. Since 0.9.0 it is 0.2224 (see `docs/sources.md`).
 
 ### Forming tap hole
 

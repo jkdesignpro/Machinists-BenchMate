@@ -81,7 +81,23 @@ function wsMove(id, d) {
   if (i < 0 || j < 0 || j >= seq.length) return;
   [seq[i], seq[j]] = [seq[j], seq[i]]; lsPut('bm.wsorder', seq);
 }
-let RAIL_ARRANGE = false;
+// The order of the pages in each workspace section, as the user arranged it
+// (bm.secorder: { "workspace|section": [page ids] }); pages added later go last.
+function secOrdered(wsId, name, ids) {
+  const all = lsJson('bm.secorder', {}), o = all && all[wsId + '|' + name];
+  return Array.isArray(o) ? o.filter(id => ids.includes(id)).concat(ids.filter(id => !o.includes(id))) : ids.slice();
+}
+function secMove(wsId, name, ids, id, d) {
+  let all = lsJson('bm.secorder', {}); if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+  const seq = secOrdered(wsId, name, ids), i = seq.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= seq.length) return;
+  [seq[i], seq[j]] = [seq[j], seq[i]]; all[wsId + '|' + name] = seq; lsPut('bm.secorder', all);
+}
+function secReset(wsId) {
+  const all = lsJson('bm.secorder', {}); if (!all || typeof all !== 'object') return;
+  Object.keys(all).forEach(k => { if (k.indexOf(wsId + '|') === 0) delete all[k]; }); lsPut('bm.secorder', all);
+}
+let RAIL_ARRANGE = false, WS_ARRANGE = false;
 const Recents = (() => {
   let ids = lsJson('bm.recent', []); if (!Array.isArray(ids)) ids = [];
   return {
@@ -212,7 +228,11 @@ function renderRail() {
     const box = add(mk('div', 'rsec'));
     w.sections.forEach(([name, ids]) => {
       box.appendChild(mk('h4', '', hesc(name)));
-      ids.map(id => PAGES[id]).filter(Boolean).forEach(p => box.appendChild(pageBtn(p)));
+      const seq = secOrdered(w.id, name, ids).filter(id => PAGES[id]);
+      seq.forEach((id, i) => {
+        const row = box.appendChild(pageBtn(PAGES[id]));
+        if (RAIL_ARRANGE) { const a = arrows(i > 0, i < seq.length - 1, PAGES[id].title); a.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); secMove(w.id, name, ids, id, +b.dataset.d); renderRail(); }); row.appendChild(a); }
+      });
     });
   });
   add(mk('h3', '', 'My shop'));
@@ -346,7 +366,7 @@ function render() {
 }
 function renderMain() {
   const r = state.route, main = $('#main');
-  main.innerHTML = ''; main.className = 'k-' + r.kind;
+  main.innerHTML = ''; main.className = 'k-' + r.kind; resultStrip(null);
   if (r.kind === 'ws') renderWorkspace(main, WORKSPACES.find(w => w.id === r.id));
   else if (r.kind === 'tool') renderPage(main, PAGES[r.id], r.tab);
   else if (r.kind === 'news') renderNews(main);
@@ -370,11 +390,34 @@ function renderWorkspace(main, w) {
   head.innerHTML = '<span class="wsi">' + icon(w.icon) + '</span><div class="wst"><h1>' + hesc(w.name) + '</h1><p>' + hesc(w.blurb) + '</p></div>' +
     '<div class="seg wsv" role="group" aria-label="Show tools as"><button type="button" data-v="cards"' + (list ? '' : ' class="on"') + ' aria-pressed="' + !list + '">Cards</button><button type="button" data-v="list"' + (list ? ' class="on"' : '') + ' aria-pressed="' + list + '">List</button></div>';
   $$('.wsv button', head).forEach(bt => bt.onclick = () => { lsSet('bm.wsview', bt.dataset.v); renderMain(); });
+  // Arrange (0.9.0): move the tools inside each section; the order is kept on this device and used in the side panel too.
+  const arr = document.createElement('button'); arr.type = 'button'; arr.className = 'rarr wsarrb'; arr.textContent = WS_ARRANGE ? 'Done' : 'Arrange';
+  arr.title = WS_ARRANGE ? 'Stop arranging' : 'Change the order of the tools in each section'; arr.onclick = () => { WS_ARRANGE = !WS_ARRANGE; renderMain(); };
+  head.appendChild(arr);
   main.appendChild(head);
   const wsWrap = document.createElement('div'); wsWrap.className = list ? 'wslist' : ''; main.appendChild(wsWrap); main = wsWrap;
+  if (WS_ARRANGE) {
+    const note = document.createElement('p'); note.className = 'desc'; note.innerHTML = 'Use the arrows to move a tool up or down in its section. <button type="button" class="btn sm">Back to the standard order</button>';
+    $('button', note).onclick = () => { secReset(w.id); renderMain(); renderRail(); }; main.appendChild(note);
+  }
   w.sections.forEach(([name, ids]) => {
-    const pages = ids.map(id => PAGES[id]).filter(p => p && pageShown(p)); if (!pages.length) return;
+    const seq = secOrdered(w.id, name, ids), pages = seq.map(id => PAGES[id]).filter(p => p && pageShown(p)); if (!pages.length) return;
     const h = document.createElement('h2'); h.className = 'sech'; h.textContent = name; main.appendChild(h);
+    if (WS_ARRANGE) {
+      const g = document.createElement('div'); g.className = 'wsarr';
+      pages.forEach((p, i) => {
+        const row = document.createElement('div'); row.className = 'wsar';
+        row.innerHTML = '<span class="tci">' + icon(p.icon) + '</span><span class="wsat">' + hesc(p.title) + '</span><span class="rmv"></span>';
+        [['up', -1, i > 0], ['down', 1, i < pages.length - 1]].forEach(([ic, d, ok]) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'ib'; b.innerHTML = icon(ic); b.title = 'Move ' + p.title + (d < 0 ? ' up' : ' down'); b.setAttribute('aria-label', b.title); b.disabled = !ok;
+          // move past the next shown page (pages hidden in Simple mode keep their place)
+          b.onclick = () => { const other = pages[i + d].id; let k = seq.indexOf(p.id); const t = seq.indexOf(other); while (k !== t) { secMove(w.id, name, ids, p.id, d); k += d; } renderMain(); renderRail(); };
+          $('.rmv', row).appendChild(b);
+        });
+        g.appendChild(row);
+      });
+      main.appendChild(g); return;
+    }
     const g = document.createElement('div'); g.className = 'cards'; pages.forEach(p => g.appendChild(pageCard(p))); main.appendChild(g);
   });
 }
@@ -397,6 +440,8 @@ function renderPage(main, page, tabId) {
     '<div class="tpb"></div>';
   $('h1', wrap).textContent = tab && tabs.length > 1 ? page.title : t.title === page.title ? t.title : (page.tabs ? page.title : t.title);
   $('.desc', wrap).textContent = tab ? (tabs.length > 1 ? tab.tool.desc : tab.tool.desc || page.desc) : t.desc;
+  // Phones: a long description is cut to two lines; a tap shows it all.
+  const dsc = $('.tptt .desc', wrap); dsc.onclick = () => { if (document.body.classList.contains('compact')) dsc.classList.toggle('open'); };
   $$('.tabs button', wrap).forEach(b => b.onclick = () => go('#/t/' + page.id + '/' + b.dataset.tab));
   main.appendChild(wrap);
   const acts = $('.tpa', wrap), body = $('.tpb', wrap);
@@ -451,6 +496,7 @@ function renderPage(main, page, tabId) {
   acts.appendChild(starBtn(page.id, 'ib'));
   body.appendChild(why);
   if (t.proof && t.proof.length && !t.render) body.appendChild(proofPanel(t));
+  else if (t.render && typeof REFCHECKS !== 'undefined' && REFCHECKS.some(c => c.tool === t.id)) body.appendChild(refPanel(t));
   if (state.mode === 'expert') openDetails(main);
 }
 // Expert mode opens every evidence table a tool keeps folded. Tools that redraw are caught by the observer.
@@ -566,10 +612,18 @@ function proofRun(t, ex) {
   t.fields(ex.sys).forEach(f => { const x = ex.vals[f.id] !== undefined ? ex.vals[f.id] : f.def; v[f.id] = x === '' ? NaN : parseFloat(x); });
   (t.pairs || []).forEach(p => { if (p[4] !== 'both') v[ex.vals[p[1]] !== undefined && ex.vals[p[0]] === undefined ? p[0] : p[1]] = NaN; });
   let rows = []; try { rows = t.calc(v, state.W, ex.sys) || []; } catch (e) { rows = []; }
+  // A label such as "Hole 2 X" reads a cell of the tool's table (first column = 2, column headed X).
+  let tab = null; try { tab = t.table ? t.table(v, state.W, ex.sys, 0) : null; } catch (e) { tab = null; }
+  const cell = lab => {
+    if (!tab || !tab.head || lab.indexOf(tab.head[0] + ' ') !== 0) return NaN;
+    const [key, col] = lab.slice(tab.head[0].length + 1).split(' '), ci = tab.head.indexOf(col), row = tab.rows.find(x => x[0] === key);
+    return row && ci > 0 ? parseFloat(String(row[ci]).replace(/[^0-9eE.+-]/g, '')) : NaN;
+  };
   return ex.expect.map(([lab, unit, val, tol]) => {
     const r = rows.find(x => String(x.label).replace(/<[^>]+>/g, '').indexOf(lab) >= 0 && (unit === null || x.unit === unit));
-    const got = r && typeof r.value === 'number' ? r.value : NaN;
-    return { label: r ? String(r.label).replace(/<[^>]+>/g, '') : lab, unit: r ? r.unit : unit || '', val, tol, got, dp: r ? r.dp : 4, ok: isFinite(got) && Math.abs(got - val) <= tol };
+    const c = r ? NaN : cell(lab), got = r && typeof r.value === 'number' ? r.value : c;
+    const tu = !r && isFinite(c) ? (tab.title.match(/\(([^)]+)\)\s*$/) || ['', ''])[1] : '';
+    return { label: r ? String(r.label).replace(/<[^>]+>/g, '') : lab, unit: r ? r.unit : unit || tu, val, tol, got, dp: r ? r.dp : 4, ok: isFinite(got) && Math.abs(got - val) <= tol };
   });
 }
 function proofPanel(t) {
@@ -745,6 +799,7 @@ function mountTool(host, t, opts) {
       const hero = $('.hero', res);
       if (ph && hero) { const box = document.createElement('div'); box.className = 'rpanel'; box.innerHTML = ph; hero.after(box); }
     }
+    if (!mini) resultStrip($('.hero', res));
     // A tool may offer to pass its results on (t.sends -> [[label, tool id, values]]).
     if (!mini && t.sends && rows.length) {
       let list = []; try { list = t.sends(v, state.W, sys, rows) || []; } catch (e) { list = []; }
@@ -860,6 +915,29 @@ function setMode(m) {
 function applyCompact() {
   const on = state.compactPref === 'on' || (state.compactPref === 'auto' && innerWidth < 820);
   document.body.classList.toggle('compact', on);
+  const q = $('#search'); if (q) q.placeholder = on ? 'Search tools' : 'Search tools   (Ctrl+K)';
+  // A page already open when the window turns narrow (a phone or tablet being turned) gets its result strip too.
+  if (typeof stripHero !== 'undefined') resultStrip(on ? $('#main .hero') : null);
+}
+// Phones (compact view): when the headline result is scrolled out of sight, a strip above the bottom
+// bar keeps it in view; a tap scrolls back to it. Hidden on wide screens and off tool pages.
+var stripIO = null, stripHero = null;
+function resultStrip(hero) {
+  let s = $('#rstrip');
+  if (!s) { s = document.createElement('button'); s.type = 'button'; s.id = 'rstrip'; s.hidden = true; document.body.appendChild(s); s.onclick = () => { if (stripHero && stripHero.isConnected) stripHero.scrollIntoView({ block: 'center', behavior: 'smooth' }); }; }
+  if (stripIO) { stripIO.disconnect(); stripIO = null; }
+  stripHero = hero || null;
+  const off = () => { s.hidden = true; $('#main').classList.toggle('stripon', false); };
+  if (!hero || !document.body.classList.contains('compact') || typeof IntersectionObserver === 'undefined') return off();
+  const items = $$('.hi', hero).slice(0, 2).map(h => '<span class="sl">' + hesc(($('.hl', h) || h).textContent.trim()) + '</span><b>' + hesc([...($('.hv', h) || h).children].map(n => n.textContent.trim()).filter(Boolean).join(' ')) + '</b>');
+  if (!items.length) return off();
+  s.innerHTML = items.map(x => '<span class="si">' + x + '</span>').join(''); s.title = 'Show the result'; s.setAttribute('aria-label', 'Result: ' + s.textContent + '. Tap to show it.');
+  stripIO = new IntersectionObserver(es => {
+    const e = es[es.length - 1], show = !e.isIntersecting && hero.isConnected;
+    s.hidden = !show; $('#main').classList.toggle('stripon', show);
+    if (show) s.style.bottom = ($('#bbar').offsetHeight || 0) + 'px';
+  }, { root: $('#main'), threshold: 0.01 });
+  stripIO.observe(hero);
 }
 function setCompact(p) { state.compactPref = p; lsSet('bm.compact', p); applyCompact(); }
 if (['on', 'off', 'auto'].includes(lsGet('bm.compact'))) state.compactPref = lsGet('bm.compact');
@@ -954,7 +1032,7 @@ async function boot() {
   const resp = await fetch('benchmate.wasm');
   const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
   state.W = instance.exports;
-  $('#ver').textContent = 'v0.8.1';
+  $('#ver').textContent = 'v0.9.0';
   refreshMachineSelect();
   $('#machine').onchange = e => { Profiles.setActive(e.target.value); renderMain(); };
   $$('#mode button').forEach(b => b.onclick = () => setMode(b.dataset.m));

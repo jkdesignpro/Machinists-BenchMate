@@ -224,16 +224,15 @@ pub fn un_pd_tol_2a_le(d: f64, p: f64, le: f64) -> f64 {
 /// `class`: 1, 2, 3 external (A); 11, 12, 13 internal (B).
 pub fn un_pd_tol(d: f64, p: f64, class: u32) -> f64 {
     let k = match class { 1 => 1.5, 2 => 1.0, 3 => 0.75, 11 => 1.95, 12 => 1.3, 13 => 0.975, _ => return f64::NAN };
-    // External classes: the factor applies to Td2(2A) as tabulated (0.0001 in);
-    // internal classes: to the unrounded Td2(2A). This is the order that
-    // reproduces the published 2A and 2B tables (see the tests).
-    if class >= 11 { k * un_pd_tol_2a(d, p) } else { k * round4(un_pd_tol_2a(d, p)) }
+    // The factor applies to Td2(2A) kept to six decimals (C&W, unified thread
+    // calculator, citing ASME B1.1-2003); only the limits are rounded to four.
+    round_half_up(k * round_half_up(un_pd_tol_2a(d, p), 6), 6)
 }
 
 /// Allowance (es) for classes 1A and 2A: `0.300 x Td2(2A)` (ASME B1.1);
 /// zero for 3A and all internal classes.
 pub fn un_allowance(d: f64, p: f64, class: u32) -> f64 {
-    match class { 1 | 2 => round4(0.3 * round4(un_pd_tol_2a(d, p))), _ => 0.0 }
+    match class { 1 | 2 => round4_even(0.3 * round4(un_pd_tol_2a(d, p))), _ => 0.0 }
 }
 
 /// Major diameter tolerance, external: 2A and 3A `0.060 P^(2/3)`,
@@ -286,12 +285,23 @@ pub fn un_minor_2b(d: f64, p: f64, which: u32) -> f64 {
 pub fn un_limit(d: f64, p: f64, class: u32, which: u32) -> f64 {
     let e = round4(thread_basic_pitch_dia(d, p));
     let a = un_allowance(d, p, class);
-    let t = round4(un_pd_tol(d, p, class));
+    let t = un_pd_tol(d, p, class);
     if class >= 11 {
-        return match which { 1 => d, 2 => round4(e + t), 3 => e, _ => f64::NAN };
+        return match which { 1 => d, 2 => round4_even(e + t), 3 => e, _ => f64::NAN };
     }
-    let tm = round4(un_major_tol(p, class));
-    match which { 0 => round4(d - a), 1 => round4(d - a - tm), 2 => round4(e - a), 3 => round4(e - a - t), _ => f64::NAN }
+    let tm = round_half_up(un_major_tol(p, class), 6);
+    match which { 0 => round4_even(d - a), 1 => round4_even(d - a - tm), 2 => round4_even(e - a), 3 => round4_even(e - a - t), _ => f64::NAN }
+}
+
+/// Round to four decimals, an exact half (within 1e-9) to the even digit. The
+/// limits are sums of values kept to six decimals, so exact halves do occur;
+/// the printed tables show the even digit in all of them (1/4-20 2B .222350
+/// printed .2224, 6-32 3B .120450 printed .1204, 1-8 2A .910050 printed .9100).
+fn round4_even(x: f64) -> f64 {
+    let y = x * 10_000.0;
+    let f = y.floor();
+    let r = if (y - f - 0.5).abs() < 1e-5 { if f % 2.0 == 0.0 { f } else { f + 1.0 } } else { y.round() };
+    r / 10_000.0
 }
 
 /// Size limits of one member of a fixed limit gauge. The member is made to
@@ -357,11 +367,8 @@ mod tests {
     /// Pitch diameter limits against a gauge maker's standard pitch diameter
     /// chart (Vermont Gage, catalogue p. 17; the plug columns are printed the
     /// same by Westport): GO basic, NOT GO 2B, NOT GO 3B, ring 2A GO and NOT
-    /// GO, ring 3A GO and NOT GO for 15 sizes. 102 of the 105 values agree.
-    /// Three differ by 0.0001 in and are kept as known differences (shown on
-    /// the thread gauge page, not changed here): 6-32 3B maximum (0.1205
-    /// against 0.1204), 1/4-20 2B maximum (0.2223 against 0.2224, an open
-    /// question) and 1/2-13 3A minimum (0.4462 against 0.4463).
+    /// GO, ring 3A GO and NOT GO for 15 sizes. All 105 values agree
+    /// (102 before the rounding rule of 0.9.0).
     #[test] fn un_limits_against_a_gauge_chart() {
         let rows: [(&str, f64, f64, [f64; 7]); 15] = [
             ("4-40", 0.112, 40.0, [0.0958, 0.0991, 0.0982, 0.0950, 0.0925, 0.0958, 0.0939]),
@@ -380,7 +387,6 @@ mod tests {
             ("1-8", 1.0, 8.0, [0.9188, 0.9276, 0.9254, 0.9168, 0.9100, 0.9188, 0.9137]),
             ("1-12", 1.0, 12.0, [0.9459, 0.9535, 0.9516, 0.9441, 0.9382, 0.9459, 0.9415]),
         ];
-        let known = [("6-32", 2usize), ("1/4-20", 1), ("1/2-13", 6)];
         let mut differ = Vec::new();
         for (name, d, tpi, want) in rows {
             let p = 1.0 / tpi;
@@ -392,7 +398,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(differ, known);
+        assert!(differ.is_empty(), "{differ:?}");
     }
 
     #[test] fn basic_profile_constants() {
@@ -490,9 +496,12 @@ mod tests {
             let p = 1.0 / tpi;
             let got = [un_allowance(d, p, 2), un_limit(d, p, 2, 0), un_limit(d, p, 2, 1), un_limit(d, p, 2, 2), un_limit(d, p, 2, 3)];
             let want = [a, mj, mn, px, pn];
-            for k in 0..5 { if (got[k] - want[k]).abs() > 1.5e-4 { bad.push((d, tpi, k, got[k], want[k])); } }
+            for k in 0..5 { if (got[k] - want[k]).abs() > 1e-9 { bad.push((d, tpi, k, got[k], want[k])); } }
         }
-        assert!(bad.is_empty(), "{bad:?}");
+        // 2-4.5: allowance printed .0029; 0.3 x .0095 = .00285 rounds to .0028 here (5/8-11, .00165, is printed .0016).
+        // The other four values of the row follow from it. No one rounding rule gives both rows; kept as a known difference.
+        assert_eq!(bad.len(), 5, "{bad:?}");
+        assert!(bad.iter().all(|b| b.0 == 2.0 && b.1 == 4.5 && (b.3 - b.4).abs() < 1.0001e-4), "{bad:?}");
     }
 
     /// Class 6g limits printed by Optimas ("ISO metric screw thread
@@ -737,22 +746,20 @@ mod tests {
     /// printed 1.534 (basic minor 1.53349; the max 1.568 agrees).
     /// Same American Fastener class 2B table: pitch diameter min and max.
     /// Printed digit errors: 1 1/8-7 min 1.3220 (1.0322), 1 1/8-8 max 0.0528
-    /// (1.0528), 1 1/4-7 max 1.6680 (1.1668). Two rows sit on a rounding tie
-    /// of the unrounded tolerance and differ by 0.0001 in: 1/4-20 (.2224
-    /// printed, E + TD2 = .222350) and 1 7/8-8 (1.8038 printed).
+    /// (1.0528), 1 1/4-7 max 1.6680 (1.1668). Two rows sit on a rounding tie:
+    /// 1/4-20 (.2224 printed) and 1 7/8-8 (1.8038 printed); both agree with
+    /// tolerances kept to six decimals and limits rounded half to even.
     #[test] fn unified_2b_pitch_vs_published() {
         let misprint = ["11/8-7 UNC", "11/8-8 UN", "11/4-7 UNC"];
-        let tie = ["1/4-20 UNC", "1 7/8-8 UN"];
         let mut n = 0;
         for (name, d, tpi, pmin, pmax) in AF_2B_PITCH {
             let p = 1.0 / tpi;
             if misprint.contains(&name) { continue; }
             close(un_limit(d, p, 12, 3), pmin, 1e-9);
-            if tie.contains(&name) { close(un_limit(d, p, 12, 2), pmax, 1.0001e-4); continue; }
             close(un_limit(d, p, 12, 2), pmax, 1e-9);
             n += 1;
         }
-        assert_eq!(n, 69);
+        assert_eq!(n, 71);
     }
 
     #[test] fn unified_2b_minor_vs_published() {

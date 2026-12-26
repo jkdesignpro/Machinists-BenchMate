@@ -1500,6 +1500,7 @@ Object.assign(DIAGRAMS, {
   // ---------------- Tool life ----------------
   // Taylor line on log axes with this speed, lowest cost and fastest production marked; or, with a known life, the edge's parts.
   toollife(v, sys, rows) {
+    const cr = dcRow(rows, 'Taylor constant C from'); if (!dcOk(v.c) && dcOk(cr)) v = Object.assign({}, v, { c: cr });
     const W = 520, H = 290, su = dcSU(sys), taylor = v.n > 0 && v.n < 1 && dcOk(v.c);
     const life = taylor ? dcRow(rows, 'Tool life at this speed') : v.t, ppe = dcRow(rows, 'Parts per edge'), cost = dcRow(rows, 'Cost per part');
     let h = '';
