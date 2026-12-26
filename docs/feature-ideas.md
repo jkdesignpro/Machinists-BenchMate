@@ -49,7 +49,7 @@ The owner asked for all 18 ideas from the review "what is missing, new ideas and
 | 14 | Thread gauge limits (`threadgauge`) | 3 (0.5.0) | built for Unified threads; ISO metric gauges (ISO 1502) not included, no public table found |
 | 15 | Rotary axis helper (`rotpoint`, `rotfeed`) | 2 (0.4.0) | built |
 | 16 | Job time and quote | 5 (0.9.0) | built (`jobquote`; cycle time from the G-code simulator) |
-| 17 | Vendor data import and cut log | 5 (0.9.0) | cut log built (`cutlog`, CSV export and import); vendor data import still to do |
+| 17 | Vendor data import and cut log | 5 (0.9.0, 0.10.0) | built (`cutlog`; `makerdata`: PDF, Fusion library, CSV, pasted table; both used by the advisors through `app/ownnumbers.js`) |
 | 18 | Wire EDM (`wireedm` page: `edmoffset`, `edmtaper`, `edmtime`) | 3 (0.5.0) | built (kerf, offsets, corner radius, taper, cut time from the rate; no rate tables) |
 
 Built in 0.3.0 so far (branch `claude/advisor`): the cutting-force tools and the milling, turning, drilling and reaming advisors with locks and limit cards. The boring bar and slitting saw pages now take their material data from the advisor. The stability chart with a draggable speed marker is in the milling advisor. The tapping advisor gives a speed and the feed that goes with it. Plunge roughing is its own page with three publishers' rules side by side. The milling and turning advisors open the tool life page with their speed (Taylor exponents stay the user's own figures: no open table was found). The deflection checks take an optional holder and spindle stiffness (typed, or from a push test). The turning advisor holds its suggestions inside the insert's chip breaker range when you give it one.

@@ -110,7 +110,6 @@ const deCross = (x, y, r) => DK.cl(x - r, y, x + r, y) + DK.cl(x, y - r, x, y + 
 const DE_FORMS = { 60: [30, 0.324760, 0.216506, '60° UN / ISO metric'], 55: [27.5, 0.320163, 0.320163, '55° Whitworth'], 29: [14.5, 0.25, 0.25, '29° ACME'], 30: [15, 0.25, 0.25, '30° trapezoidal'], 291: [14.5, 0.15, 0.15, '29° Stub ACME'] };
 
 // What is wrong with a measuring pin, by the flag bits of gears::space_view.
-const SPLINE_PIN_MSG = ['This pin does not touch the involute flanks', 'This pin sits on the root', 'This pin does not stand proud of the teeth'];
 // One tooth space of a spline or gear, enlarged, with its measuring pin: the tooth either side, the tip, root,
 // pitch and base circles, the pin and where it touches. Geometry from the core (gear_space_view); placed in a
 // w x h window whose top centre is (cx, top). t: tooth thickness (external) or space width (internal) on d.

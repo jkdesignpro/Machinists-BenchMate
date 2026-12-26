@@ -2,7 +2,7 @@
 
 A free, open-source (AGPLv3) machinist's calculator, built to sit beside the machine. Native, offline, no account. For all machinists and all machines: mills, lathes, Swiss-type and more.
 
-**Status:** v0.9.0, an early public version: 227 tools on 191 pages. Feedback is very welcome (see *Feedback* below). The Rust formula core and the app UI run in a browser and as a native desktop app (Tauri 2) for Windows, macOS (Apple Silicon) and Linux.
+**Status:** v0.10.0, an early public version: 228 tools on 192 pages. Feedback is very welcome (see *Feedback* below). The Rust formula core and the app UI run in a browser and as a native desktop app (Tauri 2) for Windows, macOS (Apple Silicon) and Linux.
 
 **Try it in your browser:** https://jkdesignpro.github.io/Machinists-BenchMate/ (nothing to install; after the first visit it works offline, and Chrome or Edge can install it as an app). Or download the desktop app from the [Releases page](https://github.com/jkdesignpro/Machinists-BenchMate/releases).
 
@@ -175,5 +175,7 @@ Speeds and feeds, turning/finish, drilling and tapping, threads (UN, metric, NPT
 ## Licence
 GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). See `LICENSE`. If you run a modified version for others over a network, you must offer them its source.
 
-### Third-party data
+### Third-party code and data
+PDF files are read with [pdf.js](https://github.com/mozilla/pdf.js) by Mozilla (Apache License 2.0), shipped unchanged in `app/vendor/pdfjs` with its licence and loaded only when a PDF is opened.
+
 The letters of the text engraving page are the Hershey fonts, shipped unchanged as SVG font files in `data/fonts/hershey`. They are not under BenchMate's licence; their own use notice is in each file and in `data/fonts/hershey/README.md`. The acknowledgements that notice asks for: the Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards; the format of the font data in the distribution they come from was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821. The SVG font files were prepared by Windell H. Oskay.

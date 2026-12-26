@@ -528,3 +528,22 @@ a.weart svg{display:block;width:100%;height:auto}
 .cnwd{flex:none;width:210px;max-width:100%}
 .wearc.on{border-color:var(--accent)}
 .weark{font:600 11.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+
+/* Maker data: the table as read, with the meaning of each column above it. */
+.mdt th{vertical-align:bottom;text-align:left;font-weight:400;min-width:104px}
+.mdt th:first-child{min-width:0}
+.mdt th select{width:100%;max-width:170px;min-width:100px}
+.mdt th .ms{max-width:170px;max-height:4.2em;overflow:hidden;white-space:normal}
+.mdt td{white-space:nowrap;font-family:var(--mono);font-size:12px}
+.mdt tr.off td{opacity:.45}
+.mdd{display:flex;align-items:center;gap:4px;margin:3px 0;font-size:12px}
+.mdd input{width:44px;font-family:var(--mono);padding:2px 4px}
+.mdl{margin:4px 0 8px;padding-left:18px}
+.mdl li{margin:2px 0}
+.mdbox{max-width:none;margin-top:10px}
+.mdbox>*:not(.h):not(details),.mdbox #mdout>*:not(.h){margin-left:12px;margin-right:12px}
+.mdbox>details{margin:8px 12px}
+.ownl>div{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr);gap:4px 14px;padding:8px 0;border-top:1px solid var(--line)}
+.ownl>div:first-child{border-top:0}
+@media(max-width:640px){.ownl>div{grid-template-columns:minmax(0,1fr)}}
+.ownl .mv{white-space:normal}

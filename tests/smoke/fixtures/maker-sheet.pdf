@@ -1,0 +1,67 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 1596 >>
+stream
+BT /F2 12 Tf 50 780 Td (Example Tools: EX200 solid carbide drills (made-up data for BenchMate tests)) Tj ET
+BT /F2 10 Tf 50 740 Td (Recommended cutting conditions) Tj ET
+BT /F2 9 Tf 230 722 Td (Dia. 3.0 - 6.0 mm) Tj ET
+BT /F2 9 Tf 390 722 Td (Dia. 6.1 - 12.0 mm) Tj ET
+BT /F2 9 Tf 50 706 Td (ISO) Tj ET
+BT /F2 9 Tf 90 706 Td (Work material) Tj ET
+BT /F2 9 Tf 210 706 Td (Vc \(m/min\)) Tj ET
+BT /F2 9 Tf 290 706 Td (Feed \(mm/rev\)) Tj ET
+BT /F2 9 Tf 370 706 Td (Vc \(m/min\)) Tj ET
+BT /F2 9 Tf 450 706 Td (Feed \(mm/rev\)) Tj ET
+BT /F1 9 Tf 50 690 Td (P) Tj ET
+BT /F1 9 Tf 90 690 Td (Low carbon steel) Tj ET
+BT /F1 9 Tf 210 690 Td (81 \(61 - 101\)) Tj ET
+BT /F1 9 Tf 290 690 Td (0.11 \(0.06 - 0.16\)) Tj ET
+BT /F1 9 Tf 370 690 Td (91 \(71 - 111\)) Tj ET
+BT /F1 9 Tf 450 690 Td (0.21 \(0.11 - 0.31\)) Tj ET
+BT /F1 9 Tf 90 675 Td (Alloy steel) Tj ET
+BT /F1 9 Tf 210 675 Td (71 \(51 - 91\)) Tj ET
+BT /F1 9 Tf 290 675 Td (0.09 \(0.05 - 0.13\)) Tj ET
+BT /F1 9 Tf 370 675 Td (77 \(57 - 97\)) Tj ET
+BT /F1 9 Tf 450 675 Td (0.17 \(0.09 - 0.25\)) Tj ET
+BT /F1 9 Tf 50 660 Td (M) Tj ET
+BT /F1 9 Tf 90 660 Td (Stainless steel) Tj ET
+BT /F1 9 Tf 210 660 Td (41 \(31 - 51\)) Tj ET
+BT /F1 9 Tf 290 660 Td (0.07 \(0.04 - 0.10\)) Tj ET
+BT /F1 9 Tf 370 660 Td (47 \(37 - 57\)) Tj ET
+BT /F1 9 Tf 450 660 Td (0.13 \(0.07 - 0.19\)) Tj ET
+BT /F1 9 Tf 50 645 Td (N) Tj ET
+BT /F1 9 Tf 90 645 Td (Aluminium alloy) Tj ET
+BT /F1 9 Tf 210 645 Td (141 \(91 - 191\)) Tj ET
+BT /F1 9 Tf 290 645 Td (0.19 \(0.09 - 0.29\)) Tj ET
+BT /F1 9 Tf 370 645 Td (161 \(101 - 221\)) Tj ET
+BT /F1 9 Tf 450 645 Td (0.27 \(0.13 - 0.41\)) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000001899 00000 n 
+0000001969 00000 n 
+trailer << /Size 7 /Root 1 0 R >>
+startxref
+2044
+%%EOF

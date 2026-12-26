@@ -58,14 +58,19 @@ function skImport(text, name) {
   return SK.rep;
 }
 
+// Load the kept sketch into the core once (the G71 page takes it from there too).
+function skEnsure() {
+  if (SK.ready) return;
+  const W = state.W;
+  let t = null;
+  try { t = localStorage.getItem('bm.sketch'); } catch (e) {}
+  if (t) W.sk_load(gsPut(t)); else W.sk_new(state.sys === 'inch' ? 1 : 0);
+  SK.ready = true;
+}
+
 function renderSketch(el) {
   const W = state.W;
-  if (!SK.ready) {
-    let t = null;
-    try { t = localStorage.getItem('bm.sketch'); } catch (e) {}
-    if (t) W.sk_load(gsPut(t)); else W.sk_new(state.sys === 'inch' ? 1 : 0);
-    SK.ready = true;
-  }
+  skEnsure();
   let D = skRead();
   const inch = () => D.inch, U = () => (D.inch ? 'in' : 'mm'), dp = () => (D.inch ? 4 : 3);
   const gridDefault = () => (D.inch ? 0.05 : 1);

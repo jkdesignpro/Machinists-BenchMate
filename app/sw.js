@@ -2,7 +2,7 @@
 // Offline use of the web version: every file of the app is stored on the first visit; after that
 // pages are served from the network when it answers and from the store when it does not.
 'use strict';
-const STORE = 'benchmate-7b58a2f9f860';
+const STORE = 'benchmate-1aa240ff48a4';
 const FILES = [
 "./",
 "about.js",
@@ -65,6 +65,7 @@ const FILES = [
 "jobs.js",
 "latheguide.js",
 "lobechart.js",
+"makerdata.js",
 "manifest.webmanifest",
 "materials.js",
 "matguide.js",
@@ -72,6 +73,7 @@ const FILES = [
 "matref.js",
 "measguide.js",
 "mechanics.js",
+"ownnumbers.js",
 "procguide.js",
 "profiles.js",
 "proofs.js",
@@ -96,6 +98,7 @@ const FILES = [
 "tooling.js",
 "toollib.js",
 "tools.js",
+"turndxf.js",
 "verify.js",
 "vibration.js",
 "workspaces.js"

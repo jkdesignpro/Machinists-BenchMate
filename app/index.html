@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="benchmate.wasm" as="fetch" type="application/wasm" crossorigin>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="shell.css">
@@ -38,7 +39,6 @@
 <script src="tools.js"></script>
 <script src="cutforce.js"></script>
 <script src="about.js"></script>
-<script src="strategy.js"></script>
 <script src="coatings.js"></script>
 <script src="advisor.js"></script>
 <script src="lobechart.js"></script>
@@ -48,60 +48,65 @@
 <script src="geometry.js"></script>
 <script src="cycles.js"></script>
 <script src="gsim.js"></script>
-<script src="engrave.js"></script>
 <script src="snippets.js"></script>
-<script src="cad.js"></script>
-<script src="sketch.js"></script>
 <script src="refdata.js"></script>
-<script src="refdata2.js"></script>
-<script src="refdata3.js"></script>
-<script src="matref.js"></script>
-<script src="threads3.js"></script>
-<script src="gmcodes.js"></script>
 <script src="fasteners.js"></script>
-<script src="chatter.js"></script>
-<script src="grinding.js"></script>
-<script src="cncguide.js"></script>
-<script src="setupguide.js"></script>
 <script src="shopguides.js"></script>
-<script src="latheguide.js"></script>
-<script src="shoptools.js"></script>
-<script src="matguide.js"></script>
-<script src="measguide.js"></script>
-<script src="cutguide.js"></script>
-<script src="bearguide.js"></script>
-<script src="abrasguide.js"></script>
-<script src="drawguide.js"></script>
-<script src="procguide.js"></script>
-<script src="elemguide.js"></script>
-<script src="driveguide.js"></script>
-<script src="fastguide.js"></script>
-<script src="threadguide.js"></script>
-<script src="tooling.js"></script>
-<script src="formulas.js"></script>
-<script src="maths.js"></script>
-<script src="inspect.js"></script>
 <script src="gears.js"></script>
 <script src="mechanics.js"></script>
 <script src="calc.js"></script>
 <script src="dk.js"></script>
-<script src="diagrams.js"></script>
-<script src="diagrams-cut.js"></script>
-<script src="diagrams-backlash.js"></script>
-<script src="diagrams-force.js"></script>
-<script src="diagrams-advisor.js"></script>
-<script src="diagrams-thread.js"></script>
-<script src="diagrams-eng.js"></script>
-<script src="diagrams-shop.js"></script>
-<script src="stocksizes-data.js"></script>
-<script src="stocksizes.js"></script>
 <script src="vibration.js"></script>
 <script src="jobs.js"></script>
+<script src="makerdata.js"></script>
+<script src="ownnumbers.js"></script>
 <script src="proofs.js"></script>
 <script src="verify.js"></script>
 <script src="workspaces.js"></script>
 <script src="tips.js"></script>
 <script src="dashboard.js"></script>
 <script src="app.js"></script>
+<!-- Loaded by app.js, in this order, once the first screen is up: guides, drawings and the pages that only their own tools use. -->
+<script type="text/late" data-src="strategy.js"></script>
+<script type="text/late" data-src="turndxf.js"></script>
+<script type="text/late" data-src="engrave.js"></script>
+<script type="text/late" data-src="cad.js"></script>
+<script type="text/late" data-src="sketch.js"></script>
+<script type="text/late" data-src="refdata2.js"></script>
+<script type="text/late" data-src="refdata3.js"></script>
+<script type="text/late" data-src="matref.js"></script>
+<script type="text/late" data-src="threads3.js"></script>
+<script type="text/late" data-src="gmcodes.js"></script>
+<script type="text/late" data-src="chatter.js"></script>
+<script type="text/late" data-src="grinding.js"></script>
+<script type="text/late" data-src="cncguide.js"></script>
+<script type="text/late" data-src="setupguide.js"></script>
+<script type="text/late" data-src="latheguide.js"></script>
+<script type="text/late" data-src="shoptools.js"></script>
+<script type="text/late" data-src="matguide.js"></script>
+<script type="text/late" data-src="measguide.js"></script>
+<script type="text/late" data-src="cutguide.js"></script>
+<script type="text/late" data-src="bearguide.js"></script>
+<script type="text/late" data-src="abrasguide.js"></script>
+<script type="text/late" data-src="drawguide.js"></script>
+<script type="text/late" data-src="procguide.js"></script>
+<script type="text/late" data-src="elemguide.js"></script>
+<script type="text/late" data-src="driveguide.js"></script>
+<script type="text/late" data-src="fastguide.js"></script>
+<script type="text/late" data-src="threadguide.js"></script>
+<script type="text/late" data-src="tooling.js"></script>
+<script type="text/late" data-src="formulas.js"></script>
+<script type="text/late" data-src="maths.js"></script>
+<script type="text/late" data-src="inspect.js"></script>
+<script type="text/late" data-src="diagrams.js"></script>
+<script type="text/late" data-src="diagrams-cut.js"></script>
+<script type="text/late" data-src="diagrams-backlash.js"></script>
+<script type="text/late" data-src="diagrams-force.js"></script>
+<script type="text/late" data-src="diagrams-advisor.js"></script>
+<script type="text/late" data-src="diagrams-thread.js"></script>
+<script type="text/late" data-src="diagrams-eng.js"></script>
+<script type="text/late" data-src="diagrams-shop.js"></script>
+<script type="text/late" data-src="stocksizes-data.js"></script>
+<script type="text/late" data-src="stocksizes.js"></script>
 </body>
 </html>

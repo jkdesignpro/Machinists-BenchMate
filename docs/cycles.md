@@ -235,3 +235,12 @@ those yet.
   acceleration and block processing are not included.
 - **Machine checks.** The highest rpm and the highest feed per minute in the
   program are compared with the active machine profile.
+
+## G71 profile from a drawing (`core/src/turnprofile.rs`, `app/turndxf.js`)
+- Input: a DXF read by `dxf::read_dxf`, or the sketcher's drawing. Axis left to right.
+- Every line and arc becomes a radius as a function of Z (arcs cut at their quadrants). All ends and crossings are the cuts; between two cuts one piece is outermost (outside) or innermost above the axis (bore). This is the exact envelope, so shoulder edges, hidden lines and the mirrored half do not matter.
+- Centreline: a single line on a layer named as one (CENTER, AXIS, CL...), else the middle when the drawing is the same above and below it, else Y0. Otherwise the user types it.
+- Recesses: with "Pass over them" the profile runs level until the outline is back at the same diameter; each is listed.
+- A bore ends where something closes it to the axis and it never comes back to that size, or where the hole already there is as large.
+- Full circles are left out (cross holes, end views). A gap along Z is refused, which catches a second view in the file.
+- Tests: hand-worked shafts and sections, 300 random parts against a sampled envelope, and two fixtures written by ezdxf (`tests/smoke/fixtures`).

@@ -104,7 +104,7 @@ const WORKSPACES = [
     ['Materials', ['materials', 'hardness', 'heattreat', 'tempercolours', 'galvanic', 'plastics', 'metalid'], 'material'],
     ['Fasteners', ['boltgrade', 'bolttorque', 'threadstrip', 'shcs', 'hexhw', 'clearance', 'spanner', 'tslots'], 'nut'],
     ['Machine elements', ['machinetapers', 'keys', 'oring', 'bearinglife', 'spring', 'beltdrive', 'chaindrive', 'tackle', 'taperpin'], 'bearing'],
-    ['Shop', ['jobquote', 'cutlog', 'coolant', 'economics', 'depreciation', 'abbrev'], 'drop'],
+    ['Shop', ['jobquote', 'cutlog', 'makerdata', 'coolant', 'economics', 'depreciation', 'abbrev'], 'drop'],
     ['Checks', ['verify'], 'check'],
     ['Guides', ['cncguide', 'millsetup', 'toolpaths', 'workholding', 'latheguide', 'shoptools', 'matguide', 'measguide', 'cutguide', 'bearguide', 'abrasguide', 'drawguide', 'procguide', 'elemguide', 'driveguide', 'fastguide', 'threadguide', 'toolwear', 'toolguide', 'glossary'], 'book'],
   ] },
@@ -118,7 +118,7 @@ const SIMPLE_PAGES = ['calc', 'rpm', 'feeds', 'drills', 'threaddata', 'wires', '
 
 // Icon for a page when the section icon is not specific enough.
 const PAGE_ICON = {
-  calc: 'calc', verify: 'check', vibcheck: 'wave', jobquote: 'clock', cutlog: 'sheet', rpm: 'gauge', threaddata: 'thread', wires: 'thread', triangle: 'triangle', weight: 'material', hardness: 'bars',
+  calc: 'calc', verify: 'check', vibcheck: 'wave', jobquote: 'clock', cutlog: 'sheet', makerdata: 'sheet', rpm: 'gauge', threaddata: 'thread', wires: 'thread', triangle: 'triangle', weight: 'material', hardness: 'bars',
   sinebar: 'angle', machines: 'machine', toollib: 'toollib', gsim: 'play', sketch: 'dxf', chatter: 'wave', boringbar: 'beam', deflection: 'beam',
   taper: 'angle', knurl: 'surface', formulas: 'book', gmcodes: 'code', materials: 'material', bolttorque: 'nut', oring: 'bearing',
   setupsheet: 'sheet', scales: 'caliper', gdtfcf: 'frame', gdtguide: 'book', capability: 'chart', ctrlchart: 'chart', sampling: 'chart', grr: 'chart',

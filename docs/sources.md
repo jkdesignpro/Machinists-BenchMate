@@ -1893,3 +1893,17 @@ Every page below was read on 2026-12-24. Values printed by only one publisher ar
 
 ### Job time and quote (`core/src/quote.rs`)
 Shop arithmetic with the user's own times and rates; markup (profit on cost) and margin (profit on price) as defined in the module. No external values.
+
+## Additions in 0.10.0, accessed 2026-12-24
+
+### Tool maker data (`core/src/tooldata.rs`, `app/makerdata.js`)
+BenchMate ships no maker's numbers. What is read from a file is shown with its source and stays on the user's device.
+* Fusion tool library: Autodesk Fusion help, "Import and export tool libraries" (file types; `.tools` is a zip with the library as JSON inside). The units of the fields were checked by arithmetic on public libraries, not taken from a document: `v_c` = pi x DC x `n` / 1000 (m/min) in metric tools and pi x DC x `n` / 12 (ft/min) in inch tools, and `v_f` = `n` x NOF x `f_z`. Two layouts are read: `start-values.presets[]` and the older `start-values["*"]`.
+* Material groups P, M, K, N, S and H: ISO 513. The group is taken from the table when it has one, otherwise worked out from the material's name. European numbers: EN 10027-2 (1.xxxx steel, with 1.4xxx stainless) and the older DIN 17007 main groups (0.6 to 0.8 cast iron, 2.4 nickel, 3.7 titanium, other 2.x and 3.x non-ferrous).
+* The recogniser was tried on two makers' real PDFs (a drill sheet, read completely, and an end mill catalogue, read in part) and on three public Fusion libraries. None of them is in this repository; the test files are made up.
+
+### Your own numbers (`core/src/learn.rs`, `app/ownnumbers.js`)
+BenchMate's own method, no publisher: correction = exp(sum(w ln r) / (2 + sum(w))), r = logged value / table value for the same cut (its own diameter, teeth, width and coolant), each r held to 0.5 to 2, the result to 0.6 to 1.6. The table counts as two cuts at r = 1; that figure, the weights and the limits are choices, not measurements. This is the usual shrinkage estimate (the mean of a normal posterior for ln r with a prior centred on the table).
+* Weight: 1 for the same material, tool material and machine, a diameter within a fifth and (milling) about the same width of cut; halved for another machine, a size or a width up to a factor of two away, and a result of "usable"; 0 beyond that.
+* The same material means the class name, or a grade the class names (6061 in "Aluminium, wrought (6061, 7075)"). A cut in the same ISO 513 group but another material is listed and not counted.
+* Turning: only the speed is corrected. The suggested feed follows the nose radius, which the log does not hold.

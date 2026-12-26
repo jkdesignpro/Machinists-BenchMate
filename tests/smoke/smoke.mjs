@@ -43,6 +43,7 @@ page.on('dialog', d => { problems.push(`[${where}] unexpected dialog: ${d.messag
 // First run: no saved layout, so Home asks what the user mostly does.
 await page.goto(base, { waitUntil: 'load' });
 await page.waitForSelector('#main .onb, #main .dgrid');
+await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done);
 await page.evaluate(() => setShowSrc(true));
 const ver = await page.textContent('#ver');
 if (!/^v\d+\.\d+\.\d+/.test(ver || '')) problems.push(`version label missing: "${ver}"`);
@@ -86,6 +87,7 @@ if (!(await page.$('#main .dgrid .wd:first-child.l'))) problems.push(`[${where}]
 }
 await page.click('#dedit');
 await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done);
 await page.waitForSelector('#main .dgrid .wd');
 const w3 = await page.$$eval('#main .dgrid .wd', ws => ws.length);
 if (w3 !== w0) problems.push(`[${where}] layout not kept after a restart: ${w3} widgets, expected ${w0}`);
@@ -152,7 +154,7 @@ await mode('advanced');
 // own figure, or be on this list of screens with nothing to draw: reference tables, converters,
 // managers, and three that draw a small figure of their own once something is picked.
 where = 'drawings';
-const NO_DRAWING = new Set(['verify', 'jobquote', 'cutlog', 'vibcheck', 'drillchart', 'gritconv', 'prefnum', 'gmcodes', 'macroref', 'abbrev', 'units', 'symbols', 'gauges', 'calc', 'formulas',
+const NO_DRAWING = new Set(['verify', 'jobquote', 'cutlog', 'makerdata', 'vibcheck', 'drillchart', 'gritconv', 'prefnum', 'gmcodes', 'macroref', 'abbrev', 'units', 'symbols', 'gauges', 'calc', 'formulas',
   'machines', 'toollib', 'setupsheet', 'materials', 'tempercolours', 'heattreat', 'plastics', 'metalid',
   'gsim', 'sketch', 'insertcode', 'gdtfcf', 'boltgrade', 'holdertorque', 'glossary', 'millstrat']);
 await units('inch');
@@ -214,7 +216,7 @@ if ((await keyNow()) !== '#203a8f #ffffff #203a8f') problems.push(`[${where}] pi
 const lift = await page.evaluate(() => document.documentElement.style.getPropertyValue('--key-lift'));
 if (lift === '#203a8f' || !/^#[0-9a-f]{6}$/.test(lift)) problems.push(`[${where}] navy was not lightened for text on the dark panel, got "${lift}"`);
 if (!(await page.$('.swpick.on'))) problems.push(`[${where}] the picker is not marked for a custom colour`);
-await page.reload(); await page.waitForSelector('#main h1, #main .wshead, #main .dhead');
+await page.reload(); await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done); await page.waitForSelector('#main h1, #main .wshead, #main .dhead');
 if ((await keyNow()) !== '#203a8f #ffffff #203a8f') problems.push(`[${where}] accent not kept after a reload, got "${await keyNow()}"`);
 await page.click('#menubtn');
 await page.click('#maccent button[data-c="#ffb000"]');
@@ -3085,6 +3087,21 @@ where = 'arrange-settings-arcs-080';
   await ta.fill('20 0\n24 -2\n24 -13\n24 -17 G02 R2\n40 -17\n40 -40'); await ta.dispatchEvent('input'); await page.waitForTimeout(300);
   t = await page.$eval('#main', e => e.innerText);
   if (/N103 G02/.test(t)) problems.push(`[${where}] a half-circle undercut in G71 should be refused`);
+  // The profile read from a drawing (fixtures written by ezdxf, not by BenchMate): a full view of a shaft with
+  // fillets, a groove, a cross hole and hidden lines, then the bore of a sectioned bushing with a recess.
+  const tpv = async () => ({ p: await page.$eval('#main textarea', e => e.value.replace(/\n/g, '|')), r: await page.$eval('#tprep', e => e.innerText) });
+  await page.setInputFiles('#tpf', new URL('./fixtures/shaft.dxf', import.meta.url).pathname); await page.waitForTimeout(400);
+  let tp = await tpv();
+  if (tp.p !== '17 0|20 -1.5|20 -28|24 -30 G02 R2|27 -30|30 -31.5 G03 R1.5|30 -45|42 -60|42 -80' || !/Recess from Z-16\.000 to Z-18\.500, diameter 18\.000 mm/.test(tp.r)) problems.push(`[${where}] G71 profile from a DXF: ${tp.p} ${tp.r}`);
+  if (!/G03 X30\.0 Z-31\.5 R1\.5/.test(await page.$eval('#main', e => e.innerText))) problems.push(`[${where}] the DXF profile should reach the program`);
+  await page.selectOption('#main [data-k="internal"]', '1'); await page.waitForTimeout(200);
+  await page.setInputFiles('#tpf', new URL('./fixtures/bushing-inch.dxf', import.meta.url).pathname); await page.waitForTimeout(300);
+  await page.selectOption('#main [data-tp="inch"]', '1'); await page.waitForTimeout(150); await page.selectOption('#main [data-tp="front"]', '1'); await page.waitForTimeout(200);
+  tp = await tpv();
+  if (tp.p !== '40.64 0|38.1 -1.27|38.1 -15.24|25.4 -15.24|25.4 -50.8' || !/Recess from Z-31\.750 to Z-35\.560/.test(tp.r)) problems.push(`[${where}] G71 bore from an inch DXF: ${tp.p} ${tp.r}`);
+  await page.setInputFiles('#tpf', { name: 'x.dxf', mimeType: 'text/plain', buffer: Buffer.from('not a drawing\nat all\n') }); await page.waitForTimeout(200);
+  if (!/does not look like|not a group code/.test((await tpv()).r)) problems.push(`[${where}] a stranger file should be refused on the G71 page`);
+  await page.evaluate(() => { TPU.loaded = false; TPU.err = ''; }); await page.selectOption('#main [data-k="internal"]', '0');
   if (u0 !== 'mm') await page.click(`#units button[data-u="${u0}"]`);
   // Sketcher: the lines-to-arcs button is there and says when nothing fits.
   await open('sketch', 300);
@@ -3419,6 +3436,7 @@ await page.dispatchEvent('#main [data-k="bore"]', 'input');
 await page.fill('#bpname', 'Smoke 8 mm key');
 await page.click('#bpsave');
 await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => typeof LATE !== 'undefined' && LATE.done);
 await page.waitForFunction(() => state && state.W);
 await open('cycbroach', 200);
 await page.fill('#main [data-k="bore"]', '40');
@@ -3513,6 +3531,96 @@ else {
   if (!/No entry matches/.test(await page.$eval('#cllist', e => e.innerText))) problems.push(`[${where}] search does not filter`);
 }
 await page.evaluate(() => { localStorage.removeItem('bm.cutlog'); CLMEM.q = ''; CLMEM.form = null; });
+
+// Before the guides and drawings are in (app.js, loadLate): Home and every calculator work, and give what they give
+// afterwards; a page that draws itself says it is loading, then appears.
+where = 'first screen';
+{
+  const cx = await browser.newContext(), p2 = await cx.newPage(); let free; const held = new Promise(r => { free = r; });
+  p2.on('pageerror', e => problems.push(`[${where}] uncaught: ${e.message}`));
+  const names = [...(await readFile(path.join(appDir, 'index.html'), 'utf8')).matchAll(/type="text\/late" data-src="([^"]+)"/g)].map(m => m[1]);
+  await p2.route(u => names.includes(u.pathname.slice(1)), async r => { await held; await r.continue(); });
+  await p2.goto(base); await p2.waitForSelector('#main .onb, #main .dgrid');
+  const probe = () => p2.evaluate(() => {
+    const out = {};
+    for (const sys of ['inch', 'mm']) for (const t of TOOLS.filter(t => !t.render && t.fields)) {
+      const v = {}; t.fields(sys).forEach(f => { v[f.id] = f.def === '' ? NaN : +f.def; });
+      let r; try { r = JSON.stringify(t.calc(v, state.W, sys)); if (t.panel) t.panel(v, state.W, sys, []); if (t.table) t.table(v, state.W, sys, 0); if (t.sends) t.sends(v, state.W, sys); } catch (e) { r = e.name === 'ReferenceError' ? 'needs a late file: ' + e.message : 'x'; }
+      out[t.id + ' ' + sys] = r;
+    }
+    return out;
+  });
+  const before = await probe();
+  for (const [k, r] of Object.entries(before)) if (/^needs a late/.test(r)) problems.push(`[${where}] ${k} ${r}`);
+  await p2.evaluate(() => openTool('cncguide')); await p2.waitForTimeout(100);
+  if (!/Loading/.test(await p2.$eval('#main', e => e.innerText))) problems.push(`[${where}] a guide should say that it is loading`);
+  await p2.evaluate(() => { sendTo('advmill', { d: 0.5 }); }); await p2.waitForTimeout(150);
+  if (!/RPM/i.test(await p2.$eval('#main', e => e.innerText))) problems.push(`[${where}] the milling advisor should work before the late files`);
+  const drawn = () => p2.$$eval('#main svg', a => a.map(x => x.outerHTML.length).reduce((x, y) => x + y, 0)), d0 = await drawn();
+  await p2.evaluate(() => openTool('cncguide')); free();
+  await p2.waitForFunction(() => LATE.done, null, { timeout: 20000 }); await p2.waitForTimeout(200);
+  if ((await p2.$eval('#main', e => e.innerText)).length < 3000) problems.push(`[${where}] the guide did not appear once loaded`);
+  await p2.evaluate(() => openTool('advmill')); await p2.waitForTimeout(150);
+  if (!(await drawn() > d0)) problems.push(`[${where}] the drawing did not appear once loaded`);
+  const after = await probe();
+  for (const k of Object.keys(after)) if (after[k] !== before[k]) problems.push(`[${where}] ${k} differs before and after the late files`);
+  await cx.close();
+}
+
+where = 'maker data';
+{
+  // Fixtures are made up for this test (Example Tools), not any maker's numbers.
+  const fx = f => new URL('./fixtures/' + f, import.meta.url).pathname, main = () => page.$eval('#main', e => e.innerText.replace(/\s+/g, ' '));
+  await page.evaluate(() => { localStorage.removeItem('bm.makerdata'); localStorage.removeItem('bm.tools'); localStorage.removeItem('bm.cutlog'); });
+  await units('mm'); await open('makerdata', 100);
+  await page.setInputFiles('#mdf', fx('maker-sheet.pdf'));
+  await page.waitForFunction(() => MD.view || MD.err, null, { timeout: 20000 }); await page.waitForTimeout(100);
+  const roles = await page.$$eval('#main [data-c]', a => a.map(x => x.value).join());
+  if (roles !== 'iso,material,vc,fn,vc,fn') problems.push(`[${where}] columns of the PDF: ${roles} ${(await main()).slice(0, 400)}`);
+  let recs = await page.evaluate(() => mdRecords());
+  const r3 = recs[3] || {};
+  if (recs.length !== 8 || r3.mat !== 'Alloy steel' || r3.iso !== 'P' || r3.dlo !== 6.1 || r3.dhi !== 12 || String(r3.vc) !== '77,57,97' || String(r3.fn) !== '0.17,0.09,0.25') problems.push(`[${where}] records of the PDF: ${recs.length} ${JSON.stringify(r3)}`);
+  await page.click('#main [data-r="0"]');
+  recs = await page.evaluate(() => mdRecords());
+  if (recs.length !== 6 || recs[0].mat !== 'Alloy steel' || recs[0].iso !== 'P') problems.push(`[${where}] a row left out should keep the group of the next: ${JSON.stringify(recs[0])}`);
+  await page.click('#main [data-r="0"]');
+  await page.click('#mdsavec'); if (await page.evaluate(() => mdAll().length)) problems.push(`[${where}] saving without a maker should be refused`);
+  await page.fill('[data-m="maker"]', 'Example Tools'); await page.click('#mdsavec'); await page.waitForTimeout(80);
+  await page.click('#mdsavec'); await page.waitForTimeout(80);
+  if (await page.evaluate(() => mdAll().length) !== 8) problems.push(`[${where}] the same page saved twice should stay at 8 records`);
+  await page.setInputFiles('#mdf', fx('maker-library.tools'));
+  await page.waitForFunction(() => MD.view === 'fusion' || MD.err, null, { timeout: 5000 }); await page.waitForTimeout(80);
+  await page.click('#mdaddt'); await page.click('#mdaddc'); await page.waitForTimeout(80);
+  const lib = await page.evaluate(() => ({ t: ToolLib.all().map(t => [t.name, t.type, t.units, t.dia, t.flutes, t.cr, t.material, t.tno].join('/')).join('|'), n: mdAll().length }));
+  if (lib.t !== 'EX300 10 mm/End mill/mm/10/3//Solid carbide/T1|EX301 1/4 in/Ball end mill/in/0.25/2/0.125/Solid carbide/T2' || lib.n !== 11) problems.push(`[${where}] Fusion library: ${JSON.stringify(lib)}`);
+  await page.evaluate(() => { document.querySelector('#mdpaste').open = true; });
+  await page.fill('#mdtxt', 'Material\tDia (in)\tSFM\tIPT\nBrass\t1/4\t410\t0.002\nBrass\t1/2\t410\t0.004'); await page.click('#mdread'); await page.waitForTimeout(80);
+  recs = await page.evaluate(() => mdRecords());
+  if (recs.length !== 2 || recs[0].sys !== 'inch' || recs[0].dhi !== 0.25 || recs[0].vc[0] !== 410 || recs[1].fz[0] !== 0.004) problems.push(`[${where}] pasted table: ${JSON.stringify(recs)}`);
+
+  where = 'own numbers';
+  await page.evaluate(() => sendTo('advdrill', { mat: 15, d: 10, tm: 2, vown: '', f: '' })); await page.waitForTimeout(200);
+  let own = await page.$eval('.own', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  if (!/Example Tools/i.test(own) || !/6\.1 to 12 mm, 161 \(101 to 221\) m\/min, 0\.27/.test(own) || /cut log:/i.test(own)) problems.push(`[${where}] drilling aluminium at 10 mm should show the maker's row: "${own.slice(0, 300)}"`);
+  await page.click('.own [data-ownm="0"]'); await page.waitForTimeout(150);
+  const dv = await page.evaluate(() => state.vals['advdrill:mm']); if (+dv.vown !== 161 || +dv.f !== 0.27) problems.push(`[${where}] "Use" should fill in 161 and 0.27: ${JSON.stringify(dv)}`);
+  // One good cut at 1.331 x the table's speed on the same machine and size moves the speed by 1.1 (see core/src/learn.rs).
+  await page.evaluate(() => {
+    sendTo('advdrill', { vown: '', f: '' }); const m = { mat: 15, d: 10, tm: 2 }, r = advDrillRun(m, state.W, 'mm');
+    localStorage.setItem('bm.cutlog', JSON.stringify([{ id: 'c1', sys: 'mm', op: 'Drilling', material: 'Aluminium 6061', tm: '2', d: '10', speed: String(r.vTab * 1.331), feed: String(r.fSug), feedu: 'rev', result: 'good', machine: 'M1' }, { id: 'c2', sys: 'mm', op: 'Drilling', material: 'Aluminium 6061', tm: '2', d: '10', speed: String(r.vTab * 0.9), feed: String(r.fSug), feedu: 'rev', result: 'poor', machine: 'M1', notes: 'snapped' }, { id: 'c3', sys: 'mm', op: 'Drilling', material: 'Brass', tm: '2', d: '10', speed: '90', feed: '0.1', feedu: 'rev', result: 'good' }]));
+    window.__act = Profiles.active; Profiles.active = () => ({ name: 'M1' }); openTool('advdrill');
+  });
+  await page.waitForTimeout(200);
+  own = await page.$eval('.own', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  if (!/One cut that worked fits/.test(own) || !/1\.10 x the table/.test(own) || !/1\.00 x its/.test(own) || !/snapped/.test(own) || !/2 entries on this kind/i.test(own)) problems.push(`[${where}] correction from the cut log: "${own.slice(0, 500)}"`);
+  await page.click('.own [data-own="log"]'); await page.waitForTimeout(150);
+  const uv = await page.evaluate(() => [+state.vals['advdrill:mm'].vown, advDrillRun({ mat: 15, d: 10, tm: 2 }, state.W, 'mm').vTab * 1.1]);
+  if (Math.abs(uv[0] / uv[1] - 1) > 1e-3) problems.push(`[${where}] "Use these numbers" filled in ${uv}`);
+  await page.click('.own [data-own="table"]'); await page.waitForTimeout(150);
+  if (await page.evaluate(() => state.vals['advdrill:mm'].vown || state.vals['advdrill:mm'].f)) problems.push(`[${where}] "Back to the table" should empty the boxes`);
+  await page.evaluate(() => { Profiles.active = window.__act; ['bm.makerdata', 'bm.tools', 'bm.cutlog'].forEach(k => localStorage.removeItem(k)); MD.view = ''; MD.paste = ''; });
+  await units('inch');
+}
 
 where = 'workspace order';
 await page.evaluate(() => { localStorage.removeItem('bm.secorder'); go('#/w/milling'); });
