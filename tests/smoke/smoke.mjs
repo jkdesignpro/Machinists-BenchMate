@@ -3619,6 +3619,31 @@ where = 'maker data';
   await page.click('.own [data-own="table"]'); await page.waitForTimeout(150);
   if (await page.evaluate(() => state.vals['advdrill:mm'].vown || state.vals['advdrill:mm'].f)) problems.push(`[${where}] "Back to the table" should empty the boxes`);
   await page.evaluate(() => { Profiles.active = window.__act; ['bm.makerdata', 'bm.tools', 'bm.cutlog'].forEach(k => localStorage.removeItem(k)); MD.view = ''; MD.paste = ''; });
+
+  // Scans: a tilted page with headings on two lines, and a PDF of pictures whose third page is upside down.
+  const scanned = () => page.waitForFunction(() => !MD.busy && !MD.msg, null, { timeout: 60000 }).then(() => page.waitForTimeout(100));
+  const table = i => page.evaluate(k => { const g = MD.grids[k]; return g ? { roles: g.cols.map(c => c.role).join(), dia: g.cols.map(c => (isFinite(c.hi) ? c.lo + '-' + c.hi : '')).join(), rows: g.rows.map(r => r.join('/')).join('|'), marks: g.mark.size } : null; }, i);
+  const want = { roles: 'iso,material,vc,fn,fn,fn', dia: ',,,3-6,6.1-10,10.1-16', rows: 'P/Unalloyed steel/95 (75-115)/0.12/0.18/0.25|P/Alloy steel/78 (58-98)/0.10/0.16/0.22|M/Stainless steel/42 (30-54)/0.06/0.09/0.13|K/Grey cast iron/88 (68-108)/0.15/0.22/0.31|N/Wrought aluminium/210 (160-260)/0.18/0.27/0.38|S/Titanium alloy/36 (26-46)/0.05/0.08/0.11' };
+  await page.evaluate(() => localStorage.setItem('bm.makerlayouts', '[]')); await open('makerdata', 100);
+  await page.setInputFiles('#mdf', fx('maker-scan.png')); await page.waitForSelector('#mdstop', { timeout: 5000 }); await page.click('#mdstop'); await page.waitForTimeout(100);
+  if (await page.evaluate(() => MD.busy || MD.view || MD.err)) problems.push(`[${where}] Stop should leave the page empty`);
+  await page.setInputFiles('#mdf', fx('maker-scan.png')); await scanned();
+  let got = await table(0);
+  if (!got || got.roles !== want.roles || got.dia !== want.dia || got.rows !== want.rows) problems.push(`[${where}] the scan was read as ${JSON.stringify(got)} ${await page.evaluate(() => MD.err)}`);
+  if (!(await page.$('#sccv')) || await page.$eval('#sccv', c => c.height) < 50) problems.push(`[${where}] the picture beside the scanned table is missing`);
+  // A value typed over and a column set by hand: kept, and set the same way when the layout comes again.
+  await page.fill('[data-cell="1,3"]', '0.11'); await page.press('[data-cell="1,3"]', 'Tab');
+  await (await page.$$('#main [data-c]'))[5].selectOption('skip'); await page.waitForTimeout(80);
+  await page.fill('[data-m="maker"]', 'Example Tools'); await page.click('#mdsavec'); await page.waitForTimeout(80);
+  const kept = await page.evaluate(() => { const a = mdAll(); return [a.length, a[2] && a[2].mat, a[2] && a[2].fn && a[2].fn[0], a[2] && a[2].dlo].join(); });
+  if (kept !== '12,Alloy steel,0.11,3') problems.push(`[${where}] records of the scan: ${kept}`);
+  await page.setInputFiles('#mdf', fx('maker-scan.pdf')); await scanned();
+  if (await page.evaluate(() => MD.view) !== 'pick') problems.push(`[${where}] a scanned PDF should ask for the pages`);
+  await page.fill('#mdp1', '2'); await page.fill('#mdp2', '3'); await page.click('#mdpgo'); await scanned();
+  got = [await table(0), await table(1)];
+  if (!got[1] || got[0].rows !== want.rows || got[0].roles !== 'iso,material,vc,fn,fn,skip' || got[1].dia !== ',,,4-7,7.1-12,12.1-20' || !/^P\/Unalloyed steel\/95 \(75-115\)\/0\.14\/0\.20\/0\.27\|/.test(got[1].rows)) problems.push(`[${where}] the scanned PDF, columns as set before: ${JSON.stringify(got)}`);
+  if (!/set the way you last saved/.test(await main())) problems.push(`[${where}] remembered columns should say so`);
+  await page.evaluate(() => { ['bm.makerdata', 'bm.makerlayouts'].forEach(k => localStorage.setItem(k, '[]')); MD.view = ''; MD.err = ''; MD.grids = []; });
   await units('inch');
 }
 

@@ -1258,22 +1258,23 @@ static mut TP: Option<c::sketch::Sketch> = None;
 // Tool makers' tables (core::tooldata). Text comes in through `gsim_in`.
 static mut TD: Vec<c::tooldata::Grid> = Vec::new();
 fn td_clean(s: &str) -> String { s.replace(['\t', '\n', '\r'], " ") }
-/// Find tables. `kind` 0: a typed, pasted or CSV table; 1: text of PDF pages, one piece on a line as
+/// Find tables. `kind` 0: a typed, pasted or CSV table; 1: text of PDF pages (2: pieces read off a picture, already told apart), one piece on a line as
 /// page, x, y, width, height, text (tabs between). Returns the text length. For each table a line
 /// `G` page, 1 inch / 0 mm / -1 not clear; then `C` role, diameter from, to, heading for each column;
-/// then `R` and the cells of each row.
+/// then, for a page, `X` left and right of each column and `Y` baseline and height of each row; then `R` and the cells of each row.
 #[no_mangle] pub extern "C" fn td_find(len: f64, kind: f64) -> f64 {
     use c::tooldata as td;
     let src = gt_src(len);
-    let grids: Vec<td::Grid> = if kind == 1.0 {
+    let grids: Vec<td::Grid> = if kind >= 1.0 {
         let items: Vec<td::Item> = src.lines().filter_map(|l| { let mut f = l.splitn(6, '\t'); let page = f.next()?.parse().ok()?; let mut n = || f.next()?.parse::<f64>().ok().filter(|v| v.is_finite()); let (x, y, w, h) = (n()?, n()?, n()?, n()?); Some(td::Item { page, x, y, w, h, s: f.next()?.to_string() }) }).collect();
-        td::from_items(&items)
+        if kind == 2.0 { td::from_pieces(&items) } else { td::from_items(&items) }
     } else { td::from_text(&src).into_iter().collect() };
     let mut out = String::new();
     for g in &grids {
         let (cols, inch) = td::guess(g);
         out += &format!("G\t{}\t{}\n", g.page, match inch { Some(true) => 1, Some(false) => 0, None => -1 });
         for (i, c) in cols.iter().enumerate() { out += &format!("C\t{}\t{}\t{}\t{}\n", td::role_name(c.role), c.dlo, c.dhi, td_clean(g.head.get(i).map(|s| s.as_str()).unwrap_or(""))); }
+        if !g.xs.is_empty() { out += "X"; for x in &g.xs { out += &format!("\t{:.2}\t{:.2}", x.0, x.1); } out += "\nY"; for y in &g.ys { out += &format!("\t{:.2}\t{:.2}", y.0, y.1); } out.push('\n'); }
         for r in &g.rows { out += "R"; for x in r { out.push('\t'); out += &td_clean(x); } out.push('\n'); }
     }
     unsafe { *core::ptr::addr_of_mut!(TD) = grids; }
@@ -1315,3 +1316,62 @@ static mut LRN: Vec<(f64, f64)> = Vec::new();
 #[no_mangle] pub extern "C" fn lrn_get(which: f64) -> f64 { let r = c::learn::correction(unsafe { &*core::ptr::addr_of!(LRN) }); if which == 1.0 { r.1 } else { r.0 } }
 #[no_mangle] pub extern "C" fn lrn_weight(d: f64, d_log: f64, same_machine: f64, usable_only: f64) -> f64 { c::learn::weight(d, d_log, same_machine > 0.0, usable_only > 0.0) }
 #[no_mangle] pub extern "C" fn lrn_near_failure(v: f64, f: f64, v_bad: f64, f_bad: f64) -> f64 { if c::learn::near_failure(v, f, v_bad, f_bad) { 1.0 } else { 0.0 } }
+
+// ---------- Scanned pages (core/src/scan.rs) ----------
+static mut SCN: (Vec<u8>, Option<c::scan::Page>) = (Vec::new(), None);
+/// Room for a grey picture of `n` pixels; returns where to write it.
+#[no_mangle] pub extern "C" fn sc_alloc(n: f64) -> f64 { let s = unsafe { &mut *core::ptr::addr_of_mut!(SCN) }; if !(0.0..=60_000_000.0).contains(&n) { return 0.0; } s.0 = vec![255; n as usize]; s.1 = None; s.0.as_mut_ptr() as usize as f64 }
+/// Prepare the picture; returns the number of pieces of text, or -1.
+#[no_mangle] pub extern "C" fn sc_run(w: f64, h: f64) -> f64 { let s = unsafe { &mut *core::ptr::addr_of_mut!(SCN) }; let px = std::mem::take(&mut s.0); s.1 = c::scan::prepare(&px, w as usize, h as usize); s.1.as_ref().map_or(-1.0, |p| p.pieces.len() as f64) }
+/// 0 to 4: x0, y0, x1, y1 of piece `i`, 4 its number of decimal points, 5 of characters, 6 whether it stands on its side; with i below 0: 0 address of the cleaned picture, 1 tilt in degrees, 2 height of a character, 3 address of the picture set straight.
+#[no_mangle] pub extern "C" fn sc_get(i: f64, which: f64) -> f64 {
+    let Some(p) = (unsafe { &(*core::ptr::addr_of!(SCN)).1 }) else { return f64::NAN };
+    if i < 0.0 { return match which as i32 { 0 => p.px.as_ptr() as usize as f64, 1 => p.tilt, 2 => p.char_h, 3 => p.flat.as_ptr() as usize as f64, _ => f64::NAN }; }
+    p.pieces.get(i as usize).map_or(f64::NAN, |b| match which as i32 { 0 => b.x0 as f64, 1 => b.y0 as f64, 2 => b.x1 as f64, 3 => b.y1 as f64, 4 => b.dots.len() as f64, 5 => b.chars as f64, 6 => f64::from(u8::from(b.side)), _ => f64::NAN })
+}
+/// Piece `i` as a picture file (PGM) with its characters `size` pixels high, read back at text_ptr; returns its length, 0 for none.
+#[no_mangle] pub extern "C" fn sc_cut(i: f64, size: f64) -> f64 {
+    let Some((w, h, px)) = (unsafe { (*core::ptr::addr_of!(SCN)).1.as_ref() }).and_then(|p| c::scan::cut(p, i as usize, size)) else { return 0.0 };
+    let mut b = format!("P5\n{w} {h}\n255\n").into_bytes(); b.extend_from_slice(&px); let n = b.len();
+    // SAFETY: single-threaded wasm.
+    unsafe { *core::ptr::addr_of_mut!(TEXT) = b; } n as f64
+}
+/// Check what was read in piece `i` (text through gsPut). First reading: `again` 0. Second reading, at another size: `again` 1,
+/// which weighs both. The text is given back, its length is returned; sc_doubt says how sure.
+#[no_mangle] pub extern "C" fn sc_check(i: f64, len: f64, sure: f64, again: f64) -> f64 {
+    let Some(p) = (unsafe { &(*core::ptr::addr_of!(SCN)).1 }) else { return 0.0 };
+    let none: &[usize] = &[];
+    let (d, n, g) = p.pieces.get(i as usize).map_or((none, 0, none), |b| (&b.dots[..], b.chars, &b.wide[..]));
+    let mut r = c::scan::check(&gt_src(len), sure, d, n, g);
+    // SAFETY: single-threaded wasm.
+    let last = unsafe { &mut *core::ptr::addr_of_mut!(SCL) };
+    if again > 0.0 { r = c::scan::settle((&last.0, last.1, last.2), (&r.0, r.1, sure), p.char_h); }
+    *last = (r.0.clone(), r.1, sure);
+    set_text(r.0)
+}
+static mut SCL: (String, c::scan::Doubt, f64) = (String::new(), c::scan::Doubt::No, 0.0);
+/// 0 fine, 1 not sure, 2 a decimal point is in doubt, 3 the figures do not fit together.
+#[no_mangle] pub extern "C" fn sc_doubt() -> f64 { match unsafe { (*core::ptr::addr_of!(SCL)).1 } { c::scan::Doubt::No => 0.0, c::scan::Doubt::Unsure => 1.0, c::scan::Doubt::Point => 2.0, c::scan::Doubt::Odd => 3.0 } }
+/// Characters lower than this many pixels are too small to trust.
+#[no_mangle] pub extern "C" fn sc_small() -> f64 { c::scan::SMALL }
+/// The text of piece `i` (through gsPut) taken apart where columns run together: lines of left, right and text.
+#[no_mangle] pub extern "C" fn sc_split(i: f64, len: f64) -> f64 {
+    let t = gt_src(len);
+    let Some(p) = (unsafe { (*core::ptr::addr_of!(SCN)).1.as_ref() }).and_then(|p| p.pieces.get(i as usize)) else { return 0.0 };
+    set_text(c::scan::split(&t, p).into_iter().map(|(a, z, s)| format!("{a}\t{z}\t{}\n", td_clean(&s))).collect())
+}
+/// Which rpm of a row do not go with the others and their diameters (text through gsPut: lines of diameter and rpm): 1 or 0 for each, as text.
+#[no_mangle] pub extern "C" fn sc_rpm(len: f64) -> f64 {
+    let (mut d, mut n) = (vec![], vec![]);
+    for l in gt_src(len).lines() { let (a, b) = l.split_once('\t').unwrap_or((l, "")); d.push(a.parse().unwrap_or(f64::NAN)); n.push(c::tooldata::number(b).unwrap_or(f64::NAN)); }
+    set_text(c::scan::rpm_misfits(&d, &n).iter().map(|&b| if b { '1' } else { '0' }).collect())
+}
+/// What a row label says the row holds, as text (rpm, fn, vc...), empty for none (text through gsPut).
+#[no_mangle] pub extern "C" fn td_label(len: f64) -> f64 { set_text(c::tooldata::quantity(&gt_src(len)).map_or(String::new(), |r| c::tooldata::role_name(r).to_string())) }
+/// Which values of a column or row (text through gsPut, one on a line) are far out of step with the ones beside them: 1 or 0 for each, as text.
+#[no_mangle] pub extern "C" fn sc_steps(len: f64) -> f64 {
+    let v: Vec<f64> = gt_src(len).split('\n').map(|s| c::tooldata::value(s).map_or(f64::NAN, |v| if v.nom.is_finite() { v.nom } else if v.hi.is_finite() { v.hi } else { v.lo })).collect();
+    set_text(c::scan::out_of_step(&v).iter().map(|&b| if b { '1' } else { '0' }).collect())
+}
+/// Free the pictures.
+#[no_mangle] pub extern "C" fn sc_free() -> f64 { let s = unsafe { &mut *core::ptr::addr_of_mut!(SCN) }; s.0 = Vec::new(); s.1 = None; 0.0 }

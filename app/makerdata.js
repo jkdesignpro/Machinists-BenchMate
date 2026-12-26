@@ -35,33 +35,42 @@ async function mdUnzip(buf, want) {
 }
 
 let mdPdfLib = null;
-async function mdPdfText(buf, say) {
+async function mdPdfDoc(buf) {
   if (!mdPdfLib) { try { mdPdfLib = await import('./vendor/pdfjs/pdf.min.js'); } catch (e) { throw new Error('the PDF reader could not be loaded. It is fetched the first time a PDF is opened: connect to the internet and try again'); } mdPdfLib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.js', document.baseURI).href; }
-  const task = mdPdfLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false });
-  let doc; try { doc = await task.promise; } catch (e) { throw new Error(e.name === 'PasswordException' ? 'the PDF needs a password' : 'the PDF could not be read (' + e.message + ')'); }
-  let out = '', n = 0;
+  const task = mdPdfLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, wasmUrl: new URL('vendor/pdfjs/', document.baseURI).href });
+  try { await task.promise; } catch (e) { throw new Error(e.name === 'PasswordException' ? 'the PDF needs a password' : 'the PDF could not be read (' + e.message + ')'); }
+  return task;
+}
+// The text of a PDF with its positions, and the pages that are pictures.
+async function mdPdfText(buf, say) {
+  const task = await mdPdfDoc(buf), doc = await task.promise;
+  let out = ''; const pics = [];
   for (let i = 1; i <= doc.numPages; i++) {
     if (i % 10 === 0) say('Reading page ' + i + ' of ' + doc.numPages);
-    const pg = await doc.getPage(i), vp = pg.getViewport({ scale: 1 }), c = await pg.getTextContent();
+    const pg = await doc.getPage(i), vp = pg.getViewport({ scale: 1 }), c = await pg.getTextContent(); let n = 0;
     for (const it of c.items) {
       if (!it.str || !it.str.trim()) continue;
       const t = mdPdfLib.Util.transform(vp.transform, it.transform), h = Math.hypot(t[2], t[3]);
-      if (!(t[0] > 0) || Math.abs(t[1]) > 0.05 * t[0]) continue; // text on its side
+      if (Math.abs(t[0]) < 0.05 * Math.abs(t[1])) { // on its side: a height below zero, see core/src/tooldata.rs
+        const up = t[1] < 0; out += [i, (up ? t[4] - h : t[4]).toFixed(2), (up ? -t[5] : -t[5] - it.width).toFixed(2), h.toFixed(2), (-it.width).toFixed(2), it.str.replace(/[\t\r\n]/g, ' ')].join('\t') + '\n'; continue;
+      }
+      if (!(t[0] > 0) || Math.abs(t[1]) > 0.05 * t[0]) continue;
       out += [i, t[4].toFixed(2), (-t[5]).toFixed(2), it.width.toFixed(2), h.toFixed(2), it.str.replace(/[\t\r\n]/g, ' ')].join('\t') + '\n'; n++;
     }
+    if (n < 10) pics.push(i);
     pg.cleanup();
   }
   const pages = doc.numPages; await task.destroy();
-  if (n < 10) throw new Error('its pages are pictures, with no text to read (' + pages + (pages === 1 ? ' page' : ' pages') + '). A scanned catalogue has to be typed in or pasted as a table');
-  return out;
+  return { text: out, pages, pics };
 }
 
 function mdTables(text, kind) {
   const gs = [];
   gsGet(state.W.td_find(gsPut(text), kind)).split('\n').forEach(l => {
     const f = l.split('\t'), g = gs[gs.length - 1];
-    if (f[0] === 'G') gs.push({ at: gs.length, page: +f[1], inch: +f[2], cols: [], rows: [] });
+    if (f[0] === 'G') gs.push({ at: gs.length, page: +f[1], inch: +f[2], cols: [], rows: [], xs: [], ys: [] });
     else if (f[0] === 'C') g.cols.push({ role: f[1], lo: +f[2], hi: +f[3], head: f.slice(4).join(' ') });
+    else if (f[0] === 'X' || f[0] === 'Y') { const a = f[0] === 'X' ? g.xs : g.ys; for (let i = 1; i + 1 < f.length; i += 2) a.push([+f[i], +f[i + 1]]); }
     else if (f[0] === 'R') g.rows.push(f.slice(1));
   });
   return gs;
@@ -89,12 +98,31 @@ function mdFusion(txt) {
   });
 }
 
-async function mdOpen(f, redraw) {
-  Object.assign(MD, { view: '', err: '', msg: 'Reading ' + f.name, name: f.name, grids: [], gi: 0, off: {}, tools: [], q: '' }); redraw();
-  const say = m => { const e = document.getElementById('mdmsg'); if (e) e.textContent = m; };
+const mdSay = m => { const e = document.getElementById('mdmsg'); if (e) e.textContent = m; };
+// Read pictures of pages: `pages` is a list of [page number, function giving its canvas].
+async function mdPictures(pages, turn, redraw) {
+  Object.assign(MD, { err: '', msg: 'Reading the picture', busy: true, view: '' }); redraw();
+  try {
+    if (typeof scTables !== 'function') throw new Error('the page is still loading, try again in a moment');
+    const r = await scTables(pages, turn, mdSay);
+    mdShowTables(r.gs, 'no table of speeds, feeds or tools was found in the picture. The whole table with its headings has to be in it, straight and sharp');
+    if (r.bad) MD.note = 'No text was found on page ' + r.bad + '.';
+  } catch (e) { MD.view = MD.pdf ? 'pick' : ''; MD.err = e.message === 'stopped' ? '' : MD.name + ': ' + e.message + '.'; }
+  MD.busy = false; MD.msg = ''; MD.redo = pages; MD.turn = turn || 0; redraw();
+}
+const mdPdfPages = ns => ns.map(n => [n, async () => { const t = await mdPdfDoc(MD.pdf.buf); try { return await scFromPdf(await t.promise, n); } finally { t.destroy(); } }]);
+async function mdOpen(fs, redraw) {
+  const f = fs[0];
+  Object.assign(MD, { view: '', err: '', note: '', msg: 'Reading ' + f.name, name: f.name, grids: [], gi: 0, off: {}, tools: [], q: '', pdf: null, redo: null }); redraw();
+  const say = mdSay, isPic = x => /^image\//.test(x.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(x.name);
+  if (isPic(f)) { const p = [...fs].filter(isPic).slice(0, 20); return mdPictures(p.map((x, i) => [p.length > 1 ? i + 1 : 0, () => scFromImage(x)]), undefined, redraw); }
   try {
     const buf = await f.arrayBuffer(), h = new Uint8Array(buf.slice(0, 5)), sig = String.fromCharCode(...h);
-    if (sig === '%PDF-') mdShowTables(mdTables(await mdPdfText(buf, say), 1), 'no table of speeds, feeds or tools was found on its pages');
+    if (sig === '%PDF-') {
+      const t = await mdPdfText(buf, say); MD.pdf = { buf, pages: t.pages, pics: t.pics, from: t.pics[0] || 1, to: t.pics[0] || 1 };
+      if (t.pics.length === t.pages) { if (t.pages === 1) return mdPictures(mdPdfPages([1]), undefined, redraw); MD.view = 'pick'; }
+      else { try { mdShowTables(mdTables(t.text, 1), 'no table of speeds, feeds or tools was found in its text'); } catch (e) { MD.view = 'pick'; MD.err = f.name + ': ' + e.message + '.'; } }
+    }
     else if (sig.startsWith('PK')) { MD.tools = mdFusion(await mdUnzip(buf, /\.json$/i)); MD.view = 'fusion'; }
     else {
       const t = new TextDecoder().decode(buf);
@@ -107,7 +135,7 @@ async function mdOpen(f, redraw) {
 }
 function mdShowTables(gs, none) {
   // A page of running text or a poor scan gives rows of loose numbers too: keep the tables with something known in them.
-  const good = gs.filter(g => g.rows.length > 1 && g.cols.some(c => ['vc', 'fz', 'fn', 'rpm', 'vf', 'part', 'lcf', 'quantity'].includes(c.role)) && g.cols.filter(c => c.role !== 'skip').length > 1);
+  const good = gs.filter(g => (g.rows.length > 1 || (g.page && g.cols.length > 2 && g.cols.every(c => c.role === 'vc'))) && g.cols.some(c => ['vc', 'fz', 'fn', 'rpm', 'vf', 'part', 'lcf', 'quantity'].includes(c.role)) && g.cols.filter(c => c.role !== 'skip').length > 1);
   if (good.length) gs.splice(0, gs.length, ...good); else { const some = gs.filter(g => !g.page && g.rows.length); gs.splice(0, gs.length, ...some); }
   if (!gs.length) throw new Error(none);
   MD.grids = gs; MD.gi = 0; MD.off = {}; MD.view = 'table';
@@ -115,8 +143,31 @@ function mdShowTables(gs, none) {
   const k = gs.findIndex(g => g.cols.some(c => ['vc', 'fz', 'fn'].includes(c.role))); if (k > 0) MD.gi = k;
   const g = gs[MD.gi];
   MD.meta = { maker: MD.meta.maker || '', series: '', op: g.cols.some(c => c.role === 'fn') || /drill/i.test(g.cols.map(c => c.head).join(' ')) ? 'Drilling' : 'Milling', mat: '', vc: '', z: '' };
-  gs.forEach(x => { x.sys = x.inch === 1 ? 'inch' : x.inch === 0 ? 'mm' : state.sys; });
+  gs.forEach(x => { x.sys = x.inch === 1 ? 'inch' : x.inch === 0 ? 'mm' : state.sys; mdRecall(x); });
+  if (g.layout) { MD.meta.maker = g.layout.maker || MD.meta.maker; if (MD_OPS.includes(g.layout.op)) MD.meta.op = g.layout.op; }
 }
+
+// ---------- Columns set before ----------
+// The meaning given to the columns of a layout, kept when its records are saved and used when it is read again.
+const MD_LAY = 'bm.makerlayouts';
+const mdLays = () => { try { const a = JSON.parse(lsGet(MD_LAY) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.k === 'string' && Array.isArray(x.c)) : []; } catch (e) { return []; } };
+// The words of the headings, without figures, marks or case: a catalogue's next page has other sizes under the same words.
+const mdKey = g => g.cols.map(c => c.head.toLowerCase().replace(/[^\p{L}]+|ø/gu, ' ').replace(/ +/g, ' ').trim()).join('|');
+const mdHeads = g => g.cols.map(c => c.head).join('|');
+function mdLearn(g, m) {
+  const k = mdKey(g); if (k.replace(/\|/g, '').length < 6) return;
+  const a = mdLays().filter(x => x.k !== k); a.unshift({ k, h: mdHeads(g), sys: g.sys, maker: m.maker.trim(), op: m.op, c: g.cols.map(c => [c.role, isFinite(c.lo) ? c.lo : null, isFinite(c.hi) ? c.hi : null]) });
+  try { localStorage.setItem(MD_LAY, JSON.stringify(a.slice(0, 200))); } catch (e) { /* no room: read as new next time */ }
+}
+function mdRecall(g) {
+  const k = mdKey(g), x = mdLays().find(l => l.k === k && l.c.length === g.cols.length); if (!x) return;
+  const was = JSON.stringify([g.sys, g.cols.map(c => [c.role, c.lo, c.hi])]); g.own = g.cols.map(c => ({ ...c })); g.ownSys = g.sys;
+  // Diameters typed in go with the very same headings only.
+  g.cols.forEach((c, i) => { const [r, lo, hi] = x.c[i]; if (MD_ROLES.some(y => y[0] === r)) c.role = r; if (x.h === mdHeads(g)) { c.lo = lo === null ? NaN : +lo; c.hi = hi === null ? NaN : +hi; } });
+  if (x.sys === 'mm' || x.sys === 'inch') g.sys = x.sys;
+  g.layout = x; if (JSON.stringify([g.sys, g.cols.map(c => [c.role, c.lo, c.hi])]) !== was) g.known = x;
+}
+function mdUnlearn(g) { const k = mdKey(g); lsSet(MD_LAY, JSON.stringify(mdLays().filter(x => x.k !== k))); g.cols = g.own; g.sys = g.ownSys; g.known = null; }
 
 // ---------- Records ----------
 const mdV = a => { const [n, l, h] = a.map(Number); return isFinite(n) || isFinite(l) || isFinite(h) ? [n, l, h].map(x => (isFinite(x) ? x : null)) : null; };
@@ -136,18 +187,22 @@ function mdRecords() {
     const f = l.split('\t');
     const r = { mat: f[0] || m.mat, iso: f[1], part: f[2], dlo: num(f[3]), dhi: num(f[4]), z: num(f[5]) || (z > 0 ? z : null), vc: mdV(f.slice(6, 9)), fz: mdV(f.slice(9, 12)), fn: mdV(f.slice(12, 15)), rpm: mdV(f.slice(15, 18)), vf: mdV(f.slice(18, 21)), ap: f[21], ae: f[22], shank: num(f[23]), lcf: num(f[24]), oal: num(f[25]), cr: num(f[26]), sys: g.sys, op: m.op };
     if (!r.vc && vd > 0) r.vc = [vd, null, null];
+    // A table of rpm: the speed follows from the diameter.
+    if (!r.vc && r.rpm && r.rpm[0] > 0 && r.dhi > 0 && r.dlo === r.dhi) { r.vc = [+(g.sys === 'inch' ? state.W.sfm_from_rpm(r.rpm[0], r.dhi) : state.W.vc_from_rpm(r.rpm[0], r.dhi)).toPrecision(3), null, null]; r.vcn = 1; }
     if (!r.iso && r.mat) r.iso = mdIso(r.mat);
     return r;
   });
 }
+// Give the core the rows of a table, as they stand or only some of them.
+function mdPush(g, rows) {
+  const clean = s => String(s).replace(/[\t\n"]/g, m => (m === '"' ? '\u201d' : ' '));
+  const line = r => Array.from({ length: g.cols.length }, (_, i) => clean(r[i] || '')).join('\t');
+  state.W.td_rows(g.at, gsPut((rows || g.rows).map(line).join('\n')));
+}
 // The records of some of the rows: put them in the table, read it, and put all the rows back.
 function mdWithRows(rows, spec) {
-  const W = state.W, clean = s => String(s).replace(/[\t\n"]/g, m => (m === '"' ? '\u201d' : ' '));
-  const g = MD.grids[MD.gi], n = g.cols.length;
-  const line = r => Array.from({ length: n }, (_, i) => clean(r[i] || '')).join('\t');
-  W.td_rows(g.at, gsPut(rows.map(line).join('\n')));
-  const t = gsGet(W.td_records(g.at, gsPut(spec)));
-  W.td_rows(g.at, gsPut(g.rows.map(line).join('\n')));
+  const g = MD.grids[MD.gi];
+  mdPush(g, rows); const t = gsGet(state.W.td_records(g.at, gsPut(spec))); mdPush(g);
   return t;
 }
 const mdIso = s => gsGet(state.W.td_iso(gsPut(s)));
@@ -156,7 +211,7 @@ const mdFmtV = (v, dp) => { if (!v) return ''; const f = x => String(+(+x).toFix
 const mdDia = (r, u) => (r.dhi === null || r.dhi === undefined ? '' : (r.dlo === null || r.dlo === undefined ? 'up to ' + +r.dhi : r.dlo === r.dhi ? '' + +r.dhi : +r.dlo + ' to ' + +r.dhi) + ' ' + u);
 function mdLine(r) {
   const inch = r.sys === 'inch', u = inch ? 'in' : 'mm', dp = inch ? 5 : 4;
-  return [mdDia(r, u), r.vc ? mdFmtV(r.vc, 1) + (inch ? ' SFM' : ' m/min') : '', r.fz ? mdFmtV(r.fz, dp) + ' ' + u + ' per tooth' : '', r.fn ? mdFmtV(r.fn, dp) + ' ' + u + ' per rev' : '', r.vf && !r.fz && !r.fn ? mdFmtV(r.vf, 2) + ' ' + u + '/min' : '', r.ap ? 'depth ' + r.ap : '', r.ae ? 'width ' + r.ae : ''].filter(Boolean).join(', ');
+  return [mdDia(r, u), r.vc ? mdFmtV(r.vc, 1) + (inch ? ' SFM' : ' m/min') + (r.vcn ? ' (from ' + r.rpm[0] + ' rpm)' : '') : '', r.fz ? mdFmtV(r.fz, dp) + ' ' + u + ' per tooth' : '', r.fn ? mdFmtV(r.fn, dp) + ' ' + u + ' per rev' : '', r.vf && !r.fz && !r.fn ? mdFmtV(r.vf, 2) + ' ' + u + '/min' : '', r.ap ? 'depth ' + r.ap : '', r.ae ? 'width ' + r.ae : ''].filter(Boolean).join(', ');
 }
 
 // Add records under one source; the same source and tool read again takes the place of the old ones.
@@ -174,13 +229,19 @@ function mdStore(recs, maker, series, doc, page) {
 function renderMakerData(el) {
   const redraw = () => { if (!el.isConnected) return; const y = window.scrollY; draw(); window.scrollTo(0, y); };
   const draw = () => {
-    el.innerHTML = '<p class="desc">Read a tool maker\'s speeds, feeds and tools into BenchMate: a PDF data sheet, a Fusion tool library (.tools or .json, which many makers offer), a CSV file or a table you paste. The milling, turning, drilling and reaming advisors then show the maker\'s numbers beside their own. ' +
+    el.innerHTML = '<p class="desc">Read a tool maker\'s speeds, feeds and tools into BenchMate: a PDF data sheet, a scan or a photo of a catalogue page or an insert box, a Fusion tool library (.tools or .json, which many makers offer), a CSV file or a table you paste. The milling, turning, drilling and reaming advisors then show the maker\'s numbers beside their own. ' +
       'Everything stays on this device. The maker\'s terms apply to the files you use.</p>' +
-      '<div class="mfilter"><button type="button" class="btn" id="mdfile">Open a file</button><input type="file" id="mdf" accept=".pdf,.tools,.json,.csv,.tsv,.txt,application/pdf,application/json,text/csv,text/plain" hidden><span class="ms" id="mdmsg">' + sesc(MD.msg) + '</span></div>' +
-      (MD.err ? '<p class="warn">' + sesc(MD.err) + '</p>' : '') +
+      '<div class="mfilter"><button type="button" class="btn" id="mdfile">Open a file</button><input type="file" id="mdf" multiple accept=".pdf,.tools,.json,.csv,.tsv,.txt,image/*,application/pdf,application/json,text/csv,text/plain" hidden><span class="ms" id="mdmsg" role="status">' + sesc(MD.msg) + '</span>' + (MD.busy ? '<button type="button" class="btn sm" id="mdstop">Stop</button>' : '') + '</div>' +
+      (MD.err ? '<p class="warn">' + sesc(MD.err) + '</p>' + (MD.redo && MD.redo.length === 1 && MD.view !== 'table' ? '<p><button type="button" class="btn sm" id="mdturn">Turn and read again</button></p>' : '') : '') + (MD.note ? '<p class="ms">' + sesc(MD.note) + '</p>' : '') +
       '<details class="cysec" data-kept="1" id="mdpaste"' + (MD.paste && !MD.view ? ' open' : '') + '><summary><span class="cysh">Paste a table instead</span></summary><div class="cysb"><textarea id="mdtxt" rows="6" spellcheck="false" placeholder="Copy the cells from a web page or a spreadsheet and paste them here, headings included" style="width:100%;font-family:var(--mono)">' + sesc(MD.paste) + '</textarea><p><button type="button" class="btn" id="mdread">Read the table</button></p></div></details>' +
-      (MD.view === 'table' ? tableHtml() : MD.view === 'fusion' ? fusionHtml() : '') + savedHtml();
+      (MD.view === 'pick' || (MD.view === 'table' && MD.pdf && !MD.grids[MD.gi].scan) ? pickHtml() : '') + (MD.view === 'table' ? tableHtml() : MD.view === 'fusion' ? fusionHtml() : '') + savedHtml();
     wire();
+  };
+  // Pages of a PDF to read as pictures.
+  const pickHtml = () => {
+    const p = MD.pdf, all = p.pics.length === p.pages, n = (id, v) => '<input type="number" id="' + id + '" min="1" max="' + p.pages + '" step="1" value="' + v + '" style="width:72px">';
+    return '<div class="res mdbox"><div class="h">' + (all ? sesc(MD.name) + ' is a scan of ' + p.pages + ' pages' : 'Read a page as a picture') + '</div><p class="desc">' + (all ? 'Its pages are pictures, so BenchMate reads the text off them.' : (p.pics.length ? (p.pics.length === 1 ? 'Page ' : 'Pages ') + p.pics.slice(0, 12).join(', ') + (p.pics.length > 12 ? ' and more' : '') + (p.pics.length === 1 ? ' is a picture.' : ' are pictures.') + ' ' : '') + 'Use this too when a page has a table that was not found, or was found with wrong text.') + ' It takes a few seconds a page, on this device.</p>' +
+      '<div class="mfilter"><label>Page ' + n('mdp1', p.from) + '</label> <label>to ' + n('mdp2', p.to) + '</label> <button type="button" class="btn" id="mdpgo">Read</button></div></div>';
   };
   const tableHtml = () => {
     const g = MD.grids[MD.gi], m = MD.meta, u = g.sys === 'inch' ? 'in' : 'mm', off = MD.off[MD.gi] || new Set();
@@ -190,12 +251,15 @@ function renderMakerData(el) {
       '<div class="grid">' + sfield('Maker', txt('maker', 160), '') + sfield('Tool or series', txt('series', 180), '') + sfield('Operation', '<select data-m="op">' + MD_OPS.map(o => '<option' + (o === m.op ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>', '') +
       sfield('Units of the table', '<select id="mdsys"><option value="mm"' + (g.sys === 'mm' ? ' selected' : '') + '>Metric (mm, m/min)</option><option value="inch"' + (g.sys === 'inch' ? ' selected' : '') + '>Inch (in, SFM)</option></select>', g.inch < 0 ? '<span class="warn">not stated: check</span>' : '') +
       (has('material') ? '' : sfield('Material, for every row', txt('mat', 180, 'e.g. Aluminium 6061'), '')) + (has('vc') || has('quantity') ? '' : sfield('Cutting speed, for every row', txt('vc', 90, 'optional'), g.sys === 'inch' ? 'SFM' : 'm/min')) + (has('z') ? '' : sfield('Flutes, for every row', txt('z', 70, 'optional'), '')) + '</div>' +
+      (g.known ? '<p class="desc">The columns are set the way you last saved this layout' + (g.known.maker ? ' (' + sesc(g.known.maker) + ')' : '') + '. <button type="button" class="btn sm" id="mdforget">Use BenchMate\'s own reading</button></p>' : '') + (g.scan ? scPanel(g) : '') +
       '<p class="desc"><b>Check the columns.</b> BenchMate worked them out from the headings; change any that are wrong. A speed or feed column that is for one diameter, or a range, shows it in the boxes. Untick rows you do not want.</p>' +
       '<div class="mtab"><table class="mdt"><tr><th></th>' + g.cols.map((c, i) => '<th><select data-c="' + i + '" aria-label="Meaning of column ' + (i + 1) + '">' + MD_ROLES.map(([v, t]) => '<option value="' + v + '"' + (v === c.role ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' +
-        (['vc', 'fz', 'fn', 'rpm', 'vf'].includes(c.role) || (has('quantity') && isFinite(c.hi)) ? '<div class="mdd"><input data-lo="' + i + '" value="' + (isFinite(c.lo) ? +c.lo : '') + '" aria-label="Diameter from"> to <input data-hi="' + i + '" value="' + (isFinite(c.hi) ? +c.hi : '') + '" aria-label="Diameter to"> ' + u + '</div>' : '') + '<div class="ms">' + sesc(c.head) + '</div></th>').join('') + '</tr>' +
-      g.rows.slice(0, 200).map((r, i) => '<tr' + (off.has(i) ? ' class="off"' : '') + '><td><input type="checkbox" data-r="' + i + '"' + (off.has(i) ? '' : ' checked') + ' aria-label="Use row ' + (i + 1) + '"></td>' + g.cols.map((c, k) => '<td' + (c.role === 'skip' ? ' class="ms"' : '') + '>' + sesc(r[k] || '') + '</td>').join('') + '</tr>').join('') + '</table></div>' +
+        (['vc', 'fz', 'fn', 'rpm', 'vf'].includes(c.role) || (has('quantity') && isFinite(c.hi)) ? '<div class="mdd"><input data-lo="' + i + '" value="' + (isFinite(c.lo) ? +c.lo : '') + '" aria-label="Diameter from"> to <input data-hi="' + i + '" value="' + (isFinite(c.hi) ? +c.hi : '') + '" aria-label="Diameter to"> ' + u + '</div>' : '') + '<div class="ms' + (g.headMark && g.headMark.has(i) ? ' warn' : '') + '">' + sesc(c.head) + '</div></th>').join('') + '</tr>' +
+      g.rows.slice(0, 200).map((r, i) => '<tr' + (off.has(i) ? ' class="off"' : '') + '><td><input type="checkbox" data-r="' + i + '"' + (off.has(i) ? '' : ' checked') + ' aria-label="Use row ' + (i + 1) + '"></td>' + g.cols.map((c, k) => '<td' + (c.role === 'skip' ? ' class="ms"' : '') + '>' + (g.edit ? cellHtml(g, i, k) : sesc(r[k] || '')) + '</td>').join('') + '</tr>').join('') + '</table></div>' +
+      (g.edit ? '' : '<p><button type="button" class="btn sm" id="mdedit">Change values in the table</button></p>') +
       '<div id="mdout">' + outHtml() + '</div></div>';
   };
+  const cellHtml = (g, i, k) => { const d = g.mark && g.mark.get(i + ',' + k), v = g.rows[i][k] || ''; return '<input class="mdc' + (d ? ' doubt' : '') + '" data-cell="' + i + ',' + k + '" value="' + sesc(v) + '" size="' + Math.max(3, Math.min(40, v.length + 1)) + '" spellcheck="false"' + (d ? ' title="Check: ' + SC_WHY[d] + '"' : '') + ' aria-label="Row ' + (i + 1) + ', column ' + (k + 1) + (d ? ', check: ' + SC_WHY[d] : '') + '">'; };
   // What the table gives with the columns as set; written again after every change without touching the boxes above.
   const outHtml = () => {
     const recs = mdRecords(), cut = recs.filter(r => r.vc || r.fz || r.fn || r.vf), tools = toolRows(recs), noMat = cut.some(r => !r.mat), noVc = cut.some(r => !r.vc);
@@ -227,7 +291,13 @@ function renderMakerData(el) {
   const wire = () => {
     const on = (id, f, ev) => { const e = el.querySelector('#' + id); if (e) e[ev || 'onclick'] = f; };
     on('mdfile', () => el.querySelector('#mdf').click());
-    on('mdf', e => { const f = e.target.files[0]; if (f) mdOpen(f, redraw); }, 'onchange');
+    on('mdf', e => { const f = e.target.files[0]; if (f) mdOpen([...e.target.files], redraw); }, 'onchange');
+    on('mdstop', () => { scStop(); });
+    on('mdpgo', () => { const v = id => Math.round(snum(el.querySelector(id).value)), p = MD.pdf; let a = v('#mdp1'), b = v('#mdp2'); if (!(a >= 1 && a <= p.pages)) { toast('Pages 1 to ' + p.pages); return; } if (!(b >= a)) b = a; b = Math.min(b, p.pages, a + 19); p.from = a; p.to = b; mdPictures(mdPdfPages(Array.from({ length: b - a + 1 }, (_, i) => a + i)), undefined, redraw); });
+    on('mdedit', () => { MD.grids[MD.gi].edit = true; redraw(); });
+    on('mdturn', () => mdPictures(MD.redo, (MD.turn + 1) % 4, redraw));
+    on('scturn', () => { const s = MD.grids[MD.gi].scan, n = MD.grids[MD.gi].page; mdPictures([[n, s.src]], (s.turn + 1) % 4, redraw); });
+    on('mdforget', () => { const g = MD.grids[MD.gi]; mdUnlearn(g); redraw(); });
     on('mdtxt', e => { MD.paste = e.target.value; }, 'oninput');
     on('mdread', () => { MD.err = ''; MD.name = 'Pasted table'; try { mdShowTables(mdTables(MD.paste, 0), 'No table was found. Copy the cells with their headings, so that tabs, commas or semicolons keep the columns apart'); } catch (x) { MD.view = ''; MD.err = x.message + '.'; } redraw(); });
     on('mdclose', () => { MD.view = ''; redraw(); });
@@ -239,7 +309,11 @@ function renderMakerData(el) {
     el.querySelectorAll('[data-c]').forEach(i => i.onchange = () => { g.cols[+i.dataset.c].role = i.value; redraw(); });
     el.querySelectorAll('[data-lo],[data-hi]').forEach(i => i.onchange = () => { const c = g.cols[+(i.dataset.lo ?? i.dataset.hi)], v = snum(i.value); if (i.dataset.lo !== undefined) c.lo = v; else c.hi = v; again(); });
     el.querySelectorAll('[data-r]').forEach(i => i.onchange = () => { const o = MD.off[MD.gi] || (MD.off[MD.gi] = new Set()); if (i.checked) o.delete(+i.dataset.r); else o.add(+i.dataset.r); i.closest('tr').classList.toggle('off', !i.checked); again(); });
-    if (MD.view === 'table') wireO();
+    if (MD.view === 'table') {
+      wireO();
+      if (g.scan) scWire(el, g, again);
+      else el.querySelectorAll('.mdc').forEach(i => i.onchange = () => { const [r, c] = i.dataset.cell.split(',').map(Number); g.rows[r][c] = i.value.trim(); mdPush(g); again(); });
+    }
     on('mdq', e => { MD.q = e.target.value; el.querySelector('#mdfl').innerHTML = fusionList(); wireF(); }, 'oninput');
     wireF();
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (!confirm('Delete these records?')) return; mdSave(mdAll().filter(r => [r.maker, r.series, r.doc, r.page].join('|') !== b.dataset.del)); redraw(); });
@@ -249,7 +323,7 @@ function renderMakerData(el) {
   const wireO = () => {
     const on = (id, f) => { const e = el.querySelector('#' + id); if (e) e.onclick = f; }, g = MD.grids[MD.gi];
     on('mdclose', () => { MD.view = ''; redraw(); });
-    on('mdsavec', () => { const m = MD.meta; if (!m.maker.trim()) { toast('Enter the maker first, so you can tell later whose numbers these are'); el.querySelector('[data-m="maker"]').focus(); return; } if (mdStore(mdRecords().filter(r => r.vc || r.fz || r.fn || r.vf), m.maker.trim(), m.series.trim(), MD.name, g.page || '')) redraw(); });
+    on('mdsavec', () => { const m = MD.meta; if (!m.maker.trim()) { toast('Enter the maker first, so you can tell later whose numbers these are'); el.querySelector('[data-m="maker"]').focus(); return; } if (g.scan && scLeft(g) && !confirm(scLeft(g) + (scLeft(g) === 1 ? ' value is' : ' values are') + ' still marked and not checked against the picture. Save all the same?')) return; mdLearn(g, m); if (mdStore(mdRecords().filter(r => r.vc || r.fz || r.fn || r.vf), m.maker.trim(), m.series.trim(), MD.name, g.page || '')) redraw(); });
     on('mdsavet', () => addTools(toolRows(mdRecords())));
   };
   const wireF = () => {
@@ -264,13 +338,13 @@ function renderMakerData(el) {
 // A record from a file: only the fields BenchMate knows, of the kinds it expects.
 function mdTidy(r) {
   const s = k => String(r[k] ?? '').slice(0, 200), n = k => (isFinite(r[k]) && r[k] !== null ? +r[k] : null), v = k => (Array.isArray(r[k]) && r[k].length === 3 ? mdV(r[k].map(x => (x === null ? NaN : x))) : null);
-  return { id: s('id'), maker: s('maker'), series: s('series'), doc: s('doc'), page: s('page'), on: s('on'), op: MD_OPS.includes(r.op) ? r.op : 'Other', mat: s('mat'), iso: /^[PMKNSH]$/.test(r.iso) ? r.iso : '', part: s('part'), dlo: n('dlo'), dhi: n('dhi'), z: n('z'), vc: v('vc'), fz: v('fz'), fn: v('fn'), rpm: v('rpm'), vf: v('vf'), ap: s('ap'), ae: s('ae'), sys: r.sys === 'inch' ? 'inch' : 'mm' };
+  return { id: s('id'), maker: s('maker'), series: s('series'), doc: s('doc'), page: s('page'), on: s('on'), op: MD_OPS.includes(r.op) ? r.op : 'Other', mat: s('mat'), iso: /^[PMKNSH]$/.test(r.iso) ? r.iso : '', part: s('part'), dlo: n('dlo'), dhi: n('dhi'), z: n('z'), vc: v('vc'), fz: v('fz'), fn: v('fn'), rpm: v('rpm'), vf: v('vf'), ap: s('ap'), ae: s('ae'), sys: r.sys === 'inch' ? 'inch' : 'mm', ...(r.vcn && Array.isArray(r.rpm) ? { vcn: 1 } : {}) };
 }
 
 TOOLS.push({
   id: 'makerdata', level: 'advanced', group: 'Shop helpers', title: 'Tool maker data',
-  desc: 'Read a tool maker\'s PDF data sheet, Fusion tool library, CSV file or pasted table: check the columns, then keep the speeds and feeds for the advisors and add the tools to your tool library.',
+  desc: 'Read a tool maker\'s PDF data sheet, a scan or photo of a catalogue page, a Fusion tool library, a CSV file or a pasted table: check the columns, then keep the speeds and feeds for the advisors and add the tools to your tool library.',
   render: el => renderMakerData(el),
-  working: 'PDF text and its positions are read with pdf.js on this device. Lines with values in the same columns make a table; headings above it name the columns (English, German and common French, Italian and Spanish terms), and a diameter in a heading belongs to the speeds and feeds under it. "90 (40 - 140)" is read as 90 with the maker\'s range, "175 - 350" as a range, "0,07" as 0.07. Nothing is saved until you press Save. Fusion libraries: v_c is m/min for metric and ft/min for inch tools, f_z and f_n are per tooth and per rev in the tool\'s unit. Workpiece groups P, M, K, N, S and H follow ISO 513, worked out from the material\'s name.',
-  source: 'Autodesk Fusion help, Import and export tools and tool libraries (.tools is a zipped .json); field meanings checked by arithmetic on public libraries (v_c = pi D n). pdf.js by Mozilla (Apache License 2.0). The numbers you read in are the maker\'s.',
+  working: 'PDF text and its positions are read with pdf.js on this device. Lines with values in the same columns make a table; headings above it name the columns (English, German and common French, Italian and Spanish terms), and a diameter in a heading belongs to the speeds and feeds under it. "90 (40 - 140)" is read as 90 with the maker\'s range, "175 - 350" as a range, "0,07" as 0.07. Pages that are pictures: BenchMate sets the page straight, takes the ruled lines out and finds the pieces of text; Tesseract reads each piece at two sizes; a value is marked when the two readings differ, when a decimal point may be missing, when a figure lies outside its own range, or when rpm x diameter does not agree along a row. A wrong figure that still fits its neighbours cannot be found this way, so compare with the picture. The columns you set are kept on this device and used when the same headings come again. Nothing is saved until you press Save. Fusion libraries: v_c is m/min for metric and ft/min for inch tools, f_z and f_n are per tooth and per rev in the tool\'s unit. Workpiece groups P, M, K, N, S and H follow ISO 513, worked out from the material\'s name.',
+  source: 'Autodesk Fusion help, Import and export tools and tool libraries (.tools is a zipped .json); field meanings checked by arithmetic on public libraries (v_c = pi D n). pdf.js by Mozilla and Tesseract by the Tesseract project (both Apache License 2.0). The numbers you read in are the maker\'s.',
 });

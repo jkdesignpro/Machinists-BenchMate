@@ -5,6 +5,12 @@
 const KHK_SRC = 'KHK (Kohara Gear Industry), Gear Technical Reference, "Calculation of gear dimensions", ';
 // Nothing on the machine may cap a published example, so the examples for the advisors switch the limits off.
 const NO_CAP = { nmax: 1e6, vfmax: 1e6, pmax: 1e6, tmax: 1e6 };
+const KMT_ARC = 'Kennametal, "ID and OD circular and helical interpolation", catalogue pp. M443 to M444 (copy at mscdirect.com).';
+const CTE_BORE = 'E. Isakov, "Boring: calculating deflection", Cutting Tool Engineering, 15 July 2019 (ctemag.com).';
+const TGRIT = 'ToolGrit, "How to plan a machining coolant top-up or correction", September 2026 (toolgrit.com).';
+const FIRG = 'Firgelli Automations (R. Dickson), "';
+const OMNI_TP = 'Omni Calculator, True position calculator (K. Nelaturu; omnicalculator.com).';
+const ETB = 'The Engineering ToolBox, engineeringtoolbox.com/';
 const PROOFS = {
   spurgear: [
     { name: 'Module 3, 12 and 24 teeth, 20 degrees', sys: 'mm', vals: { mp: 3, z1: 12, z2: 24, pa: 20, x1: 0, x2: 0 },
@@ -65,5 +71,52 @@ const PROOFS = {
   chaindrive: [{ name: '17 and 51 teeth, 1 in pitch, 19 in centres', sys: 'inch', vals: { no: 80, n1: 17, n2: 51, c: 19 }, expect: [['Chain length, even', null, 74, 0]],
     source: 'U.S. Tsubaki, "Chain drive selection", BS/DIN roller chain, selection example (chains.ustsubaki.com).', note: 'Tsubaki prints 73.35 pitches before rounding; its own formula gives 73.54, as BenchMate does. Both round up to 74 links.' }],
   column: [{ name: 'Aluminium 2024: where Euler takes over from Johnson', sys: 'mm', vals: { E: 73.1, Sy: 324, L: 1000 }, expect: [['ransition', null, 66.7, 0.05]], source: 'Wikipedia, "Johnson\'s parabolic formula": yield 324 MPa, E 73.1 GPa, the Euler equation applies above a slenderness of 66.7.' }],
+  // ---- 0.11.0 ----
+  arcfeed: [
+    { name: 'Inside arc: 4 in bore, 3 in cutter', sys: 'inch', vals: { fe: 35.7, R: 2, d: 3 }, expect: [['Internal arc: tool-centre feed', null, 8.9, 0.05]], source: KMT_ARC },
+    { name: 'Outside arc: 5 in boss, 2 in cutter', sys: 'inch', vals: { fe: 38.2, R: 2.5, d: 2 }, expect: [['External arc: tool-centre feed', null, 53.5, 0.05]], source: KMT_ARC }],
+  helix: [{ name: '0.750 in hole, 0.375 in cutter, 1.5 degree ramp', sys: 'inch', vals: { mode: 1, D: 0.75, d: 0.375, ang: 1.5 }, expect: [['Tool-centre path diameter', null, 0.375, 0.00005], ['Pitch per turn', null, 0.0309, 0.00006]],
+    source: 'Industrial Monitor Direct, "Helical boring feedrate calculator for CNC machining", April 2026 (industrialmonitordirect.com), verification part.', note: 'A table higher up the same page prints 0.0616 for the same case; its own formula and the rest of the page give 0.0309.' }],
+  chipthin: [[35, 4.2, 1.05, 0.01], [10, 1.2, 1.70, 0.04], [5, 0.6, 2.30, 0.02]].map(([p, ae, f, tol]) => ({ name: 'Width of cut ' + p + ' % of the diameter', sys: 'mm', vals: { d: 12, ae }, expect: [['Chip thinning factor', null, f, tol]],
+    source: 'Dapra, "Radial chip thinning" (dapra.com): feed factors by width of cut; 5 % is given as a feed increase of 130 %.' + (p === 10 ? ' The table rounds 1.667 up to 1.70.' : '') })),
+  leadthin: [[90, 1, 0.005], [75, 1.03, 0.006], [65, 1.1, 0.005], [60, 1.15, 0.006], [45, 1.4, 0.015], [30, 2, 0.005]].map(([k, f, tol]) => ({ name: 'Entering angle ' + k + ' degrees', sys: 'mm', vals: { kind: 1, kap: k, hex: 0.1 }, expect: [['Feed factor', null, f, tol]],
+    source: 'Iscar, milling technical guide, table 19 (feed factor by entering angle).' })),
+  balleff: [
+    ...[[0.25, [[0.010, 0.098], [0.030, 0.162], [0.070, 0.224]]], [0.375, [[0.020, 0.169], [0.050, 0.255], [0.120, 0.350]]], [0.5, [[0.010, 0.140], [0.050, 0.300], [0.150, 0.458]]], [0.75, [[0.030, 0.294], [0.120, 0.550], [0.300, 0.735]]]]
+      .flatMap(([d, rows]) => rows.map(([ap, de]) => ({ name: d + ' in ball, ' + ap + ' in deep', sys: 'inch', vals: { d, ap, tilt: 0 }, expect: [['Effective', 'in', de, 0.00055]], source: 'Helical Solutions, Machining Guidebook, 2016, effective cutting diameter of ball end mills.' }))),
+    { name: '1/2 in ball, depth 20 % of the diameter', sys: 'inch', vals: { d: 0.5, ap: 0.1, tilt: 0 }, expect: [['Effective', 'in', 0.400, 0.0005]], source: 'IMCO Carbide Tool, "Adjustments for ball nose end mills", pp. 134 to 135.' }],
+  ballcusp: [[0.125, 0.0125, 0.0003], [0.25, 0.025, 0.0006], [0.375, 0.0375, 0.0009], [0.5, 0.05, 0.0013], [0.75, 0.075, 0.0019]].map(([d, st, h]) => ({ name: d + ' in ball, step-over 10 %', sys: 'inch', vals: { d, st }, expect: [['Cusp height', 'in', h, 0.00006]],
+    source: 'IMCO Carbide Tool, "Adjustments for ball nose end mills", pp. 134 to 135 (it prints the step-overs to three places).' })),
+  boringbar: [
+    { name: '1 in steel bar, 4 in overhang, 207.8 lbf', sys: 'inch', vals: { mat: 1, d: 1, L: 4, F: 207.8, E: 30 }, expect: [['Tip deflection, tangential', 'thou', 3, 0.05]], source: CTE_BORE },
+    { name: '25.4 mm steel bar, 101.6 mm overhang, 911.1 N', sys: 'mm', vals: { mat: 1, d: 25.4, L: 101.6, F: 911.1, E: 206 }, expect: [['Tip deflection, tangential', 'um', 75.7, 0.1]], source: CTE_BORE }],
+  multistart: [{ name: 'Pitch 4 mm, one start, 18 mm pitch diameter', sys: 'mm', vals: { pitch: 4, n: 1, e: 18 }, expect: [['Lead angle', 'deg', 4.05, 0.006]], source: 'Keyence, Machining knowledge, formulas (keyence.com): lead angle of a thread.' }],
+  tankvol: [
+    { name: 'Standing, 24 in diameter, 32 in high, filled to 28 in', sys: 'inch', vals: { orient: 1, d: 24, l: 32, h: 28 }, expect: [['Tank when full', 'gal (US)', 62.7, 0.05], ['Liquid in the tank', 'gal (US)', 54.8, 0.05]], source: 'Omni Calculator, Tank volume (H. Pamula; omnicalculator.com), worked example.' },
+    ...[[500, 100, 28.0, 0.05], [1000, 100, 40.9, 0.05], [500, 300, 123, 0.5], [1800, 300, 279, 0.5], [1000, 500, 393, 0.5], [1200, 1000, 1010, 5], [1800, 1000, 1450, 5]].map(([d, h, l, tol]) => ({ name: 'Lying, ' + d + ' mm diameter, 1 m long, ' + h + ' mm deep', sys: 'mm', vals: { orient: 0, d, l: 1000, h }, expect: [['Liquid in the tank', 'L', l, tol]],
+      source: 'The Engineering ToolBox (2007), volumes of partially filled horizontal cylindrical tanks, m3 per metre (engineeringtoolbox.com).' }))],
+  coolconc: [{ name: '2.5 Brix with a factor of 2', sys: 'mm', vals: { brix: 2.5, k: 2 }, expect: [['oncentration', '%', 5, 0.001]], source: TGRIT }],
+  coolmix: [[5, 5, 1, 19], [6, 1, null, null], [4, 9, null, null]].map(([c, mk, conc, wat]) => ({ name: '80 L at ' + c + ' %, filled to 100 L, target 5 %', sys: 'mm', vals: { v: 80, c, t: 5, full: 100 },
+    expect: [['Top-up to full: mix strength', '%', mk, 0.001]].concat(conc === null ? [] : [['Top-up: concentrate', 'L', conc, 0.001], ['Top-up: water', 'L', wat, 0.001]]), source: TGRIT })),
+  beam: [
+    { name: 'Cantilever UB 305 x 127 x 42, 5 m, 3000 N at the end', sys: 'mm', vals: { sup: 0, L: 5000, P: 3000, a: 5000, w: '', E: 200, sec: 8, I: 81960000, c: 150 }, expect: [['eflection', 'mm', 7.6, 0.05], ['tress', 'MPa', 27.4, 0.06]], source: ETB + 'cantilever-beams-d_1848.html.' },
+    { name: 'Simply supported UB 305 x 127 x 42, 5 m, 6 N/mm', sys: 'mm', vals: { sup: 1, L: 5000, P: '', w: 6, E: 200, sec: 8, I: 81960000, c: 150 }, expect: [['eflection', 'mm', 2.98, 0.005], ['tress', 'MPa', 34.3, 0.05]], source: ETB + 'beam-stress-deflection-d_1312.html.' },
+    { name: 'W12 x 35, 100 in, 100 lb/in', sys: 'inch', vals: { sup: 1, L: 100, P: '', w: 100, E: 29, sec: 8, I: 285, c: 6.25 }, expect: [['eflection', 'in', 0.016, 0.0005], ['bending stress', 'ksi', 2.741, 0.001]], source: ETB + 'beam-stress-deflection-d_1312.html.' },
+    { name: 'W12 x 35, 100 in, 10 000 lb in the middle', sys: 'inch', vals: { sup: 1, L: 100, P: 10000, a: 50, w: '', E: 29, sec: 8, I: 285, c: 6.25 }, expect: [['eflection', 'in', 0.025, 0.0005], ['bending stress', 'ksi', 5.482, 0.001]], source: ETB + 'beam-stress-deflection-d_1312.html.' }],
+  torsion: [
+    { name: '50 mm shaft, 1 m, 1000 N m', sys: 'mm', vals: { D: 50, L: 1000, T: 1000, G: 79 }, expect: [['Largest shear stress', 'MPa', 40.8, 0.1], ['wist', 'deg', 1.2, 0.05]], source: ETB + 'torsion-shafts-d_947.html.' },
+    { name: '50 x 30 mm hollow shaft, 1 m, 1000 N m', sys: 'mm', vals: { D: 50, d: 30, L: 1000, T: 1000, G: 79 }, expect: [['Largest shear stress', 'MPa', 46.8, 0.1], ['wist', 'deg', 1.4, 0.05]], source: ETB + 'torsion-shafts-d_947.html.' },
+    { name: '15 mm shaft, 50 N m', sys: 'mm', vals: { D: 15, T: 50 }, expect: [['Polar moment', null, 4970, 1], ['Largest shear stress', 'MPa', 75.45, 0.05]], source: 'NPTEL, IIT Madras, Strength of Materials (M. S. Sivakumar), module 3, torsion, problem 2.' }],
+  critspeed: [{ name: '1 in steel shaft, 31 in span, gears of 35 and 55 lb', sys: 'inch', vals: { sup: 1, L: 31, D: 1, E: 30, m1: 35, x1: 7, m2: 55, x2: 20 }, expect: [['Rayleigh', 'rpm', 1191.8, 3], ['Dunkerley', 'rpm', 1148.8, 3]],
+    source: 'Union College, MER419 Machine Design 1, lecture 6 "Shafts: critical frequency" (rbb.union.edu), slides 12 to 14: 124.8 and 120.3 rad/s.', note: 'The gear positions stand in a figure. 7 and 20 in from the left bearing give the static deflections that the slides print (0.01944 and 0.02722 in).' }],
+  gdtfast: [
+    { name: 'Floating, 10.5 mm hole and 10 mm fastener', sys: 'mm', vals: { mode: 1, H: 10.5, F: 10 }, expect: [['Position tolerance at MMC', 'mm', 0.5, 0.0005]], source: FIRG + 'Floating fastener calculator", February 2026 (firgelliauto.com).' },
+    { name: 'Fixed, 10.5 mm hole and 10 mm fastener', sys: 'mm', vals: { mode: 2, H: 10.5, F: 10 }, expect: [['Equal split, each part', 'mm', 0.25, 0.0005]], source: FIRG + 'Fixed fastener calculator", December 2026 (firgelliauto.com).' },
+    { name: 'Fixed, M8 bolt in an 8.4 mm smallest hole', sys: 'mm', vals: { mode: 2, H: 8.4, F: 8 }, expect: [['Equal split, each part', 'mm', 0.2, 0.0005]], source: FIRG + 'Fixed fastener calculator", December 2026 (firgelliauto.com).' }],
+  gdtbonus: [
+    ...[[0.502, 0, 0.028], [0.505, 0.003, 0.031], [0.508, 0.006, 0.034]].map(([act, b, t]) => ({ name: 'Hole 0.502 to 0.508, position 0.028 at MMC, actual ' + act, sys: 'inch', vals: { int: 1, mc: 1, lo: 0.502, hi: 0.508, tol: 0.028, act }, expect: [['Bonus', 'in', b, 0.00005], ['Total', 'in', t, 0.00005]], source: OMNI_TP })),
+    { name: 'The same hole at LMC, actual 0.502', sys: 'inch', vals: { int: 1, mc: 2, lo: 0.502, hi: 0.508, tol: 0.028, act: 0.502 }, expect: [['Bonus', 'in', 0.006, 0.00005], ['Total', 'in', 0.034, 0.00005]], source: OMNI_TP },
+    { name: 'Hole from 8.40 mm, position 0.20 at MMC, actual 8.52', sys: 'mm', vals: { int: 1, mc: 1, lo: 8.4, hi: 8.6, tol: 0.2, act: 8.52 }, expect: [['Bonus', 'mm', 0.12, 0.0005], ['Total', 'mm', 0.32, 0.0005]], source: FIRG + 'Fixed fastener calculator", December 2026 (firgelliauto.com).' }],
+  gdtconv: [{ name: 'Plus and minus 0.20 both ways', sys: 'inch', vals: { tx: 0.2 }, expect: [['Position diameter', 'in', 0.5657, 0.0001]], source: OMNI_TP, note: 'Omni prints the largest distance from the true position, 0.2828; the position diameter is twice that.' }],
 };
 Object.keys(PROOFS).forEach(id => { const t = TOOLS.find(x => x.id === id); if (t) t.proof = (t.proof || []).concat(PROOFS[id]); });

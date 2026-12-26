@@ -1870,7 +1870,7 @@ Every page below was read on 2026-12-24. Values printed by only one publisher ar
 - J. Badger, "Origins of chatter", Cutting Tool Engineering, 15 April 2011. Xometry, "Taper". Engineers Edge, Marin surface factors. Omni Calculator, "Bend allowance".
 - S. Benson, "Sheet metal bending calculation basics", The Fabricator, 9 November 2012. King Saud University, IE 352 sample question, 16 May 2012 (Taylor tool life).
 - U.S. Tsubaki, "Chain drive selection". Sciencing, "How to calculate planetary gear ratio". Wikipedia, "Johnson's parabolic formula".
-- No published worked example found for: coolant concentration, beams, columns with a load, end mill deflection, chip thinning (Dapra prints rounded factors only).
+- No published worked example found for: columns with a load, end mill deflection. (Coolant, beams and chip thinning: see 0.11.0.)
 
 ### Table checks (`app/verify.js`)
 - Bolt torque: Fastenal "Torque-Tension Relationship" charts, inch and metric (January 2016), and the VDI 2230 table; the same three are named on the Verification page.
@@ -1902,8 +1902,38 @@ BenchMate ships no maker's numbers. What is read from a file is shown with its s
 * Material groups P, M, K, N, S and H: ISO 513. The group is taken from the table when it has one, otherwise worked out from the material's name. European numbers: EN 10027-2 (1.xxxx steel, with 1.4xxx stainless) and the older DIN 17007 main groups (0.6 to 0.8 cast iron, 2.4 nickel, 3.7 titanium, other 2.x and 3.x non-ferrous).
 * The recogniser was tried on two makers' real PDFs (a drill sheet, read completely, and an end mill catalogue, read in part) and on three public Fusion libraries. None of them is in this repository; the test files are made up.
 
+* Scans and photos (0.11.0, `core/src/scan.rs`, `app/ocrworker.js`): the text engine is Tesseract (`app/vendor/tesseract`). Setting the page straight, taking out the ruled lines, finding the pieces of text, comparing two readings and the checks for a lost decimal point are BenchMate's own. A row of rpm over several diameters is checked with rpm x diameter = constant; a value more than 3 % off is marked. On nine test copies of one data sheet, from clean to poor, with characters 12 pixels high or more, 929 of 936 numbers were read right and all seven wrong ones were marked. A wrong figure that still fits its neighbours cannot be found this way, so the page asks for a comparison with the picture.
+
 ### Your own numbers (`core/src/learn.rs`, `app/ownnumbers.js`)
 BenchMate's own method, no publisher: correction = exp(sum(w ln r) / (2 + sum(w))), r = logged value / table value for the same cut (its own diameter, teeth, width and coolant), each r held to 0.5 to 2, the result to 0.6 to 1.6. The table counts as two cuts at r = 1; that figure, the weights and the limits are choices, not measurements. This is the usual shrinkage estimate (the mean of a normal posterior for ln r with a prior centred on the table).
 * Weight: 1 for the same material, tool material and machine, a diameter within a fifth and (milling) about the same width of cut; halved for another machine, a size or a width up to a factor of two away, and a result of "usable"; 0 beyond that.
 * The same material means the class name, or a grade the class names (6061 in "Aluminium, wrought (6061, 7075)"). A cut in the same ISO 513 group but another material is listed and not counted.
 * Turning: only the speed is corrected. The suggested feed follows the nose radius, which the log does not hold.
+
+## Additions in 0.11.0, accessed 2026-12-24
+
+### Worked examples (`app/proofs.js`)
+- Kennametal, "ID and OD circular and helical interpolation", catalogue pp. M443 to M444 (copy on mscdirect.com): 4 in bore with a 3 in cutter, 5 in boss with a 2 in cutter. The feeds only fit when the diameter halves are used as the part radius, as BenchMate does.
+- Industrial Monitor Direct, helical boring feedrate calculator: https://industrialmonitordirect.com/blogs/knowledgebase/helical-boring-feedrate-calculator-for-cnc-machining . 0.0309 in per turn; a table on the same page prints 0.0616 for the same inputs, which its own formula does not give.
+- Dapra, "Radial chip thinning" (rounded factors). Iscar, milling guide, table 19 (entering angle).
+- Helical Solutions, Machining Guidebook, 2016, effective diameter of ball end mills; IMCO Carbide Tool, "Adjustments for ball nose end mills", pp. 134 to 135 (effective diameter and cusp height).
+- E. Isakov, "Boring: calculating deflection", Cutting Tool Engineering, 15 July 2019: https://ctemag.com/articles/boring-calculating-deflection/
+- Keyence, machining formulas (lead angle). Omni Calculator, tank volume and true position: https://www.omnicalculator.com/construction/true-position . The Engineering ToolBox, partly filled horizontal tanks.
+- ToolGrit, coolant top-up: https://www.toolgrit.com/guides/machining-coolant-top-up-correction
+- The Engineering ToolBox: https://www.engineeringtoolbox.com/cantilever-beams-d_1848.html , https://www.engineeringtoolbox.com/beam-stress-deflection-d_1312.html , https://www.engineeringtoolbox.com/torsion-shafts-d_947.html . NPTEL, IIT Madras, torsion: https://archive.nptel.ac.in/content/storage2/courses/112106141/Pdfs/module3/3_4.pdf (problem 3 there mixes two bores and is not used).
+- Union College, MER419 lecture 6: https://rbb.union.edu/courses/mer419/content/data/Lectures/MER419%20L06%20Critical%20Frequency.pdf . The positions of the two gears stand in a figure that could not be read; 7 and 20 in give the static deflections that the slides print.
+- Firgelli Automations, floating and fixed fastener: https://www.firgelliauto.com/blogs/engineering-calculators/floating-fastener-calculator-gd-t-position , https://www.firgelliauto.com/blogs/engineering-calculators/fixed-fastener-calculator-gd-t-position
+
+### Table checks (`app/verify.js`)
+Thread, tap, knurl, insert, O-ring, bearing, wire gauge, conversion and area values: the publishers already listed under each subject above; the values moved from the core tests to the page. New:
+- Trapezoidal: AmesWeb https://amesweb.info/Screws/trapezoidal-thread-chart.aspx . It prints 31.0 for the nut major diameter of Tr 30 x 6, RoyMech 30.5; the profile gives 31.0.
+- Helical inserts: AmesWeb https://amesweb.info/screws/helicoil-tap-sizes.aspx
+- Press fits: MEMS1029 course materials, homework 2 solution: https://jinliuchao.github.io//files/Course_Materials/Undergraduate_Course/MEMS1029/HW02_Solution.pdf
+- Dovetails: https://www.firgelliauto.com/blogs/engineering-calculators/dovetail-measurement-calculator
+- Indexing: CME29-14 "Indexing", https://tte-lisa.ac.uk/wp-content/uploads/vle_content/Phase2/mechanical/CME29/Resource/Milling/Indexing.pdf and Wikipedia https://en.wikipedia.org/wiki/Indexing_head
+- Tolerance stack: https://www.wevolver.com/article/tolerance-stack-up-analysis-worst-case-vs-rss-methods
+- Temperature: https://www.mmsonline.com/columns/temperature-compensation and https://www.mitutoyo.com/webfoo/wp-content/uploads/Temperature_effects_handout.pdf
+- Bearing life: JTEKT (Koyo) https://www.jtekt.co.jp/products/bearing/en/support/bearing-knowledge/5-7000.html , examples 2 and 3. Example 6 prints 11 500 h after a second step that the text does not show, so it is not used.
+- Sampling: NIST https://itl.nist.gov/div898/handbook/pmc/section2/pmc232.htm . At 4 and 5 % the table prints 0.845 and 0.739; the exact binomial values are 0.8460 and 0.7383. Both are shown as known differences.
+- Capability, control charts: NIST e-Handbook 6.1.6, 6.3.2.1 and 6.3.2.2. Gauge R&R: spcforexcel.com, February 2015.
+- Not used: pages whose examples are only in pictures (eFunda bonus tolerance, Engineers Edge spline data), and calculators without a printed example (Kennametal boring bar, CustomPartNet step-over).
